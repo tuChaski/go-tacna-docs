@@ -12,37 +12,7 @@ Cuando se toma una decisión, se escribe el archivo en `arquitectura/decisiones/
 
 ## Abiertas
 
-### 1. ¿`bus` o `micro` en el contrato?
-
-| | |
-|---|---|
-| **Qué está suponiendo** | El `openapi.yaml` usa `bus`/`buses` y `BusLocation`, pero todo el código y la documentación usan **micro** |
-| **Opciones** | (a) Cambiar el contrato a `micro_id` / `MicroLocation`, (b) dejar `bus` en la API y traducir en el cliente, (c) declarar `bus` como alias oficial |
-| **Recomendación** | (a) Un solo término. Ya está decidido en el glosario que el vehículo es **micro** |
-| **Decide** | Royfrankly |
-| **Desbloquea** | `contratos/openapi.yaml` (T086), el modelo de datos y el ERD |
-
-### 2. ¿`admin` o `administrador` en el token?
-
-| | |
-|---|---|
-| **Qué está suponiendo** | El código usa `role: "admin"` y el glosario dice **Administrador** |
-| **Opciones** | (a) `admin` en el token y "Administrador" solo en el texto, (b) `administrador` en todas partes |
-| **Recomendación** | (a): los valores de un token no son documentación, pueden ir en inglés si el código ya los usa. Lo que no puede pasar es que se mezclen |
-| **Decide** | David |
-| **Desbloquea** | `contratos/jwt-claims.md` y la validación de roles |
-
-### 3. ¿El estado del tiempo real sigue en memoria?
-
-| | |
-|---|---|
-| **Qué está suponiendo** | `realtime/` guarda las posiciones en memoria: si el proceso se reinicia, se pierde el mapa. Se aceptó para el MVP |
-| **Opciones** | (a) Seguir en memoria en el MVP, (b) Persistir desde ahora en PostgreSQL o Redis |
-| **Recomendación** | (a) El MVP no consulta historial, así que memoria alcanza. **Hay que dejarlo escrito como decisión consciente**, no como olvido |
-| **Decide** | David |
-| **Desbloquea** | `arquitectura/decisiones/`, requisito no funcional sobre disponibilidad |
-
-### 4. ¿Qué dominio y certificado se usan?
+### 1. ¿Qué dominio y certificado se usan?
 
 | | |
 |---|---|
@@ -52,7 +22,7 @@ Cuando se toma una decisión, se escribe el archivo en `arquitectura/decisiones/
 | **Decide** | Royfrankly |
 | **Desbloquea** | Configuración del DNS, del `server_name` en el Nginx global del host y las pruebas de campo con el conductor y la app. Ver [INFRASTRUCTURE.md](../INFRASTRUCTURE.md) |
 
-### 5. ¿El MVP incluye el panel de administración completo?
+### 2. ¿El MVP incluye el panel de administración completo?
 
 | | |
 |---|---|
@@ -69,6 +39,8 @@ Cuando se toma una decisión, se escribe el archivo en `arquitectura/decisiones/
 | Decisión | Resultado | Dónde quedó escrita |
 |---|---|---|
 | Nombre del vehículo: micro, bus o unidad | **micro**; "unidad" es el sinónimo formal en textos técnicos | [../glosario.md](../glosario.md) |
+| Rol y nombres actuales del JWT | `rol` usa `admin_general` o `admin_empresa`; los claims del emisor Laravel se mantienen en snake_case | [../contratos/jwt-claims.md](../contratos/jwt-claims.md) |
+| Persistencia del GPS y recuperación tras reinicio | Laravel guarda `posiciones_gps`; Node usa memoria para tiempo real y recarga la última posición de micros en recorrido al iniciar | [../arquitectura/modelo-de-datos.md](../arquitectura/modelo-de-datos.md), [../contratos/eventos-websocket.md](../contratos/eventos-websocket.md) |
 | Numeración de los requerimientos | Gana la guía TF: RF-01 a RF-20, RNF-01 a RNF-07. La numeración hasta RF-45 se descarta | [../CONTRIBUTING.md](../CONTRIBUTING.md) §3 |
 | Organización de las fases de planificación | Seis fases resumidas en `planificacion/README.md`; tareas y dependencias detalladas en el archivo ProjectLibre `.pod` | [../planificacion/README.md](../planificacion/README.md) |
 | Flujo de Git | Gitflow simplificado, squash a `develop`, merge commit a `main`, sin ramas `release/` | [../guias/git.md](../guias/git.md) |

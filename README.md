@@ -7,6 +7,7 @@ Documentación compartida de Go-Tacna: contexto del sistema, guías por componen
 - [Contexto del proyecto](CONTEXTO_PROYECTO_GO_TACNA.md): panorama del sistema y estado de los cinco repositorios.
 - [CI/CD y despliegues](CI-CD.md): cómo trabajar en local con Docker y cuál es el estado y flujo previsto para producción.
 - [Infraestructura del VPS](INFRASTRUCTURE.md): red, Nginx global, puertos y enrutamiento multidominio.
+- [Estado del backend y pendientes](general/estado-backend.md): qué funciona en la rama actual, evidencia y comprobaciones que faltan.
 
 ## Guías por componente
 

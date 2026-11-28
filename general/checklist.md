@@ -6,6 +6,8 @@
 
 Qué falta para que el proyecto quede configurado y se pueda trabajar sin bloqueos. Cada casilla se marca cuando está hecha, no cuando se dice que está hecha.
 
+Este checklist conserva pasos históricos de organización de repositorios. Para el estado **actual** del backend y sus pendientes ver [estado-backend.md](estado-backend.md); no deducir que una función implementada sigue pendiente solo por una casilla histórica.
+
 Los bloques están en orden: **primero lo que desbloquea a todos, después lo que solo importa a un área.**
 
 ---
@@ -53,10 +55,10 @@ Detalle: [configuracion.md](configuracion.md) §5 y §6.
 
 ## 3. Contratos (bloquea a backend, web y móvil)
 
-- [ ] Decidir `bus` → `micro` en todos los contratos y en el código (ver decisiones pendientes)
+- [x] Adoptar `micro` como nombre del vehículo en código y contratos actuales; quedan modelos heredados por reconciliar en OpenAPI.
 - [ ] `contratos/openapi.yaml`: declarar `/auth/login`, `/auth/refresh`, CRUD de empresas, rutas, micros y conductores, `/tracking/position` y `/tracking/stop`
-- [ ] `contratos/eventos-websocket.md`: payload de `route:join`, `route:leave`, `eta:request`, `micro:position`, `micro:offline` y `micro:stopped`
-- [ ] `contratos/jwt-claims.md`: `role`, `micro_id`, `ruta_id`, `exp`, firma HS256
+- [x] `contratos/eventos-websocket.md`: eventos públicos, namespace administrativo y recuperación al reiniciar Node.
+- [x] `contratos/jwt-claims.md`: claims emitidos por Laravel, revalidación e intercambio interno con Node.
 - [ ] Corregir las referencias viejas al contrato de API en los README de los otros repos, enlazando `go-tacna-docs/contratos/openapi.yaml`
 - [ ] Revisar que lo implementado en `realtime/` coincida con el contrato
 

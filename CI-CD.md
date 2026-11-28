@@ -26,12 +26,12 @@
 
 El Compose local integra PostgreSQL/PostGIS, Laravel Backend Core, Node/Socket.IO, frontend y Nginx gateway. Por defecto, el gateway se publica solamente en `127.0.0.1:8001` y PostgreSQL en `127.0.0.1:5432`. Los servicios internos se comunican en la red Compose.
 
-Los repositorios de backend, frontend e infraestructura deben clonarse en rutas hermanas compatibles con `.env.example` de infraestructura. Si cambian, ajustar `BACKEND_PATH`, `LOCATION_PATH` o `FRONTEND_PATH` en el `.env` local.
+Los repositorios de backend, frontend e infraestructura deben clonarse en rutas hermanas compatibles con `.env.example` de infraestructura. Si cambian, ajustar `BACKEND_PATH`, `GATEWAY_PATH`, `REALTIME_PATH` y `FRONTEND_PATH` en el `.env` local. El `CORE_API_URL` interno de Node debe apuntar a `http://backend:8000` dentro de Compose para validar sesiones y recuperar GPS al arrancar.
 
 En PowerShell:
 
 ```powershell
-Set-Location ..\go-tacna-infraestructura
+Set-Location ..\rutas-en-tiempo-real-infraestructura
 Copy-Item .env.example .env
 docker compose config --quiet
 docker compose up -d --build --wait

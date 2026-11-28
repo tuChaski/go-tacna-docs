@@ -12,20 +12,15 @@
 
 Este componente contiene las reglas del dominio y no es el proxy de entrada ni el servicio de WebSocket. Mantén las responsabilidades separadas al agregar rutas o lógica.
 
-## Avances de inicialización
+## Estado actual de la rama de backend
 
-- Se creó la base del proyecto `gotacna-backend-core` con Laravel y PHP 8.3 o superior.
-- Se configuró PostgreSQL en Docker con la base `gotacna_db` y se reportó PostGIS habilitado. La migración inicial y las migraciones de dominio se ejecutaron desde el contenedor.
-- Se añadieron modelos Eloquent y relaciones, un `DatabaseSeeder` con datos de prueba de Tacna, controladores de autenticación, consulta pública y conductor, y middleware por rol. El esquema completo está en [`arquitectura/modelo-de-datos.md`](arquitectura/modelo-de-datos.md).
-- Se implementaron estos endpoints:
-  - `GET /api/v1/rutas`, `GET /api/v1/rutas/{id}` y `GET /api/v1/micros/activos`.
-  - `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, `POST /api/v1/auth/refresh` y `POST /api/v1/auth/logout`.
-  - `GET /api/v1/conductor/perfil` y `POST /api/v1/conductor/posicion`.
-- `POST /api/v1/conductor/posicion` valida latitud y longitud requeridas y velocidad opcional, asocia la lectura al micro asignado y la guarda en `posiciones`. El contrato OpenAPI sigue incompleto; ver [`contratos/openapi.yaml`](contratos/openapi.yaml).
+La rama `feature/tracking-fases-2-4` contiene autenticación, administración por empresa, rutas, micros, conductor, persistencia GPS, asignaciones con fechas, favoritos e historial de viajes del pasajero. `rutas.trazado_ruta` es `geometry(LineString, 4326)` en PostgreSQL; `posiciones_gps` guarda coordenadas y fecha. El esquema y las relaciones están en [modelo de datos](arquitectura/modelo-de-datos.md).
 
-El esquema actual guarda `rutas.trazado` como texto y las coordenadas como columnas numéricas; tener la extensión PostGIS activa no significa que las columnas ya sean tipos geométricos PostGIS. La API persiste cada posición en `posiciones`; la integración de difusión en vivo desde Location Service es una tarea separada.
+El conductor inicia con `POST /api/v1/conductor/iniciar`, envía GPS mediante `POST /api/v1/tracking/position` (202) o `POST /api/v1/conductor/posicion` (201), y finaliza con `POST /api/v1/tracking/stop` o `POST /api/v1/conductor/finalizar`. Laravel valida la asignación vigente, guarda GPS y notifica a Node. Si Node falla, devuelve 503 y revierte la operación.
 
-La implementación visible incluye pruebas scaffold de Laravel, pero el resumen de avance no reporta una suite de pruebas funcionales del dominio ejecutada. No presentar los endpoints como cubiertos por pruebas hasta añadirlas y ejecutarlas.
+Los administradores consultan asignaciones fechadas en `GET /api/v1/micros/{id}/asignaciones`; el conductor consulta las suyas en `GET /api/v1/conductor/asignaciones`. Favoritos e historial propios usan `/api/v1/mis-favoritos` y `/api/v1/mi-historial`. Los endpoints de verificación interna para Node son `GET /api/v1/conductor/asignacion-actual` y `GET /api/v1/admin/tiempo-real/acceso`.
+
+El usuario ejecutó la suite Laravel con 69 pruebas y 287 aserciones aprobadas tras la implementación. Esto no sustituye la prueba real de recuperación de GPS después de reiniciar Node; ver [estado y pendientes](general/estado-backend.md).
 
 ## Contratos compartidos
 

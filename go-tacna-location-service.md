@@ -5,11 +5,11 @@
 ## Ubicación y responsabilidad
 
 - Repositorio: `go-tacna-backend`
-- Componente: `go-tacna-location-service/`
+- Componente: `realtime/` dentro del repositorio de backend.
 - Stack previsto: Node.js, Express y Socket.IO.
 - Responsabilidad: recibir la posición enviada por el Modo Conductor y distribuir actualizaciones a los clientes conectados. La frecuencia objetivo reportada es cada 3 a 5 segundos.
 
-Este servicio atiende conexiones y eventos en tiempo real; la API Laravel sigue siendo dueña de la lógica REST y los datos de negocio. No des por hecho que las posiciones se persisten en PostgreSQL: confirma la implementación vigente antes de modificar o documentar persistencia.
+Este servicio atiende conexiones y eventos en tiempo real; la API Laravel es dueña de la lógica REST y persiste las posiciones en PostgreSQL. Node mantiene el estado vivo en memoria y recupera el último GPS de cada micro en recorrido desde Laravel antes de aceptar conexiones tras un reinicio. Ver [estado y pendientes](general/estado-backend.md).
 
 ## Contratos e integración
 
@@ -27,4 +27,4 @@ El secreto JWT usado para validar tokens debe coincidir con el de Backend Core, 
 3. Al modificar eventos, coordina clientes web/móvil y actualiza primero el contrato compartido.
 4. Ejecuta las pruebas y validaciones declaradas por `package.json`; no sustituyas los scripts existentes por comandos supuestos.
 
-El estado en memoria, el tiempo de desconexión y cualquier persistencia se deben describir según el código y la configuración actuales.
+El estado en memoria, la recuperación desde Laravel, el tiempo de desconexión y el alcance administrativo se deben describir según el código y la configuración actuales.

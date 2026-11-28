@@ -3,7 +3,7 @@
 # Responsable: Royfrankly (revisado por David)
 # Nombres de payloads: glosario oficial (micro, no bus)
 # Actualizado al modelo entidad-relacion multiempresa.
-# Pendiente: alinear eventos-websocket.md y payload-gps.md con los nuevos roles.
+# Estado de la implementación y discrepancias heredadas: ../general/estado-backend.md
 openapi: 3.1.0
 info:
   title: go-tacna API
@@ -43,6 +43,8 @@ tags:
     description: Suscripciones de los pasajeros
   - name: Tracking
     description: Recepción de posiciones GPS del conductor
+  - name: Pasajero
+    description: Favoritos e historial de viajes del pasajero
 paths:
   /auth/login:
     post:
@@ -399,27 +401,43 @@ paths:
       tags: [Rutas]
       summary: Listar rutas
       description: |
-        `admin_general` ve todas. `admin_empresa` y `conductor` ven las rutas de
-        su empresa. `pasajero` puede consultar las rutas disponibles.
+        Consulta pública paginada de rutas activas de empresas activas. Con JWT
+        administrativo se incluyen también las rutas inactivas del alcance
+        autorizado; `solo_activos=true` las filtra.
       operationId: listRutas
-      x-required-roles: [pasajero, conductor, admin_general, admin_empresa]
-      security:
-        - bearerAuth: []
+      security: []
       parameters:
-        - $ref: '#/components/parameters/EmpresaIdQuery'
+        - name: empresa_id
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: solo_activos
+          in: query
+          description: Solo se aplica a consultas administrativas autenticadas.
+          schema: { type: boolean }
+        - name: per_page
+          in: query
+          schema: { type: integer, minimum: 1, default: 15 }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
       responses:
         '200':
-          description: Lista de rutas
+          description: Colección paginada con `data`, `links`, `meta` y `success`
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Ruta'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
+                type: object
+                required: [data, links, meta, success]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/RutaPublicaActual' }
+                  links: { type: object }
+                  meta: { type: object }
+                  success: { type: boolean }
     post:
       tags: [Rutas]
       summary: Crear ruta
@@ -457,19 +475,16 @@ paths:
     get:
       tags: [Rutas]
       summary: Obtener ruta
+      description: Incluye `micros` en la respuesta. Sin token se muestran micros disponibles o en recorrido con datos públicos; con JWT administrativo se aplica el alcance de empresa.
       operationId: getRuta
-      x-required-roles: [pasajero, conductor, admin_general, admin_empresa]
-      security:
-        - bearerAuth: []
+      security: []
       responses:
         '200':
           description: Ruta encontrada
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Ruta'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+                $ref: '#/components/schemas/RespuestaRutaActual'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
@@ -523,56 +538,52 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
 
-  /rutas/{id}/micros:
-    parameters:
-      - $ref: '#/components/parameters/IdPath'
-    get:
-      tags: [Rutas]
-      summary: Listar micros en vivo de una ruta
-      description: Devuelve el estado actual de los micros asignados a la ruta.
-      operationId: listMicrosByRuta
-      x-required-roles: [pasajero, conductor, admin_general, admin_empresa]
-      security:
-        - bearerAuth: []
-      responses:
-        '200':
-          description: Micros de la ruta
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/MicroEnVivo'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-
   /micros:
     get:
       tags: [Micros]
       summary: Listar micros
       description: |
-        `admin_general` ve todos. `admin_empresa` y `conductor` solo los de su
-        empresa.
+        Lista administrativa paginada. `admin_general` ve todos y
+        `admin_empresa` solo los de sus empresas. Para el catálogo público
+        utiliza `/micros/activos`.
       operationId: listMicros
-      x-required-roles: [admin_general, admin_empresa, conductor]
+      x-required-roles: [admin_general, admin_empresa]
       security:
         - bearerAuth: []
       parameters:
-        - $ref: '#/components/parameters/EmpresaIdQuery'
-        - $ref: '#/components/parameters/RutaIdQuery'
+        - name: empresa_id
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: ruta_id
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: estado
+          in: query
+          schema: { type: string }
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: per_page
+          in: query
+          schema: { type: integer, minimum: 1, default: 15 }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
       responses:
         '200':
-          description: Lista de micros
+          description: Colección administrativa paginada con `data`, `links`, `meta` y `success`
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Micro'
+                type: object
+                required: [data, links, meta, success]
+                properties:
+                  data:
+                    type: array
+                    items: { type: object }
+                  links: { type: object }
+                  meta: { type: object }
+                  success: { type: boolean }
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -617,19 +628,16 @@ paths:
     get:
       tags: [Micros]
       summary: Obtener micro
+      description: Consulta pública de un micro disponible o en recorrido de empresa activa. Con JWT administrativo se permite consultar registros de su alcance y se agregan datos administrativos.
       operationId: getMicro
-      x-required-roles: [admin_general, admin_empresa, conductor]
-      security:
-        - bearerAuth: []
+      security: []
       responses:
         '200':
           description: Micro encontrado
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Micro'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+                $ref: '#/components/schemas/RespuestaMicroActual'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
@@ -640,6 +648,10 @@ paths:
       description: |
         La ruta asignada debe pertenecer a la misma empresa que el micro.
         `admin_empresa` solo puede actualizar micros de su propia empresa.
+        Para asignar o liberar conductor, envía `conductor_actual_id` con el ID
+        del perfil o `null`. La asignación crea/cierra fechas en
+        `conductores_micro`. No se puede cambiar conductor ni ruta durante
+        un recorrido activo.
       operationId: updateMicro
       x-required-roles: [admin_general, admin_empresa]
       security:
@@ -656,7 +668,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Micro'
+                $ref: '#/components/schemas/RespuestaMicroActual'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -685,78 +697,6 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-
-  /micros/{id}/conductor:
-    parameters:
-      - $ref: '#/components/parameters/IdPath'
-    patch:
-      tags: [Micros]
-      summary: Asignar conductor al micro
-      description: |
-        Asigna un `CONDUCTOR_PERFIL` como conductor actual del micro. Enviar
-        `conductorActualId: null` libera la asignación. El conductor y el micro
-        deben pertenecer a la misma empresa. Un conductor no debe tener más de
-        un micro asignado; el servidor debe liberar la asignación anterior.
-      operationId: assignConductorToMicro
-      x-required-roles: [admin_general, admin_empresa]
-      security:
-        - bearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/MicroAsignacionRequest'
-      responses:
-        '200':
-          description: Conductor asignado
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Micro'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '422':
-          $ref: '#/components/responses/UnprocessableEntity'
-
-  /micros/{id}/posiciones:
-    parameters:
-      - $ref: '#/components/parameters/IdPath'
-    get:
-      tags: [Micros]
-      summary: Consultar historial de posiciones GPS
-      description: |
-        `admin_general` puede consultar cualquier micro. `admin_empresa` solo
-        micros de su empresa. `conductor` solo el micro que tiene asignado.
-      operationId: listPosicionesByMicro
-      x-required-roles: [admin_general, admin_empresa, conductor]
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/DesdeQuery'
-        - $ref: '#/components/parameters/HastaQuery'
-        - $ref: '#/components/parameters/LimitQuery'
-      responses:
-        '200':
-          description: Historial de posiciones
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/PosicionGps'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
 
   /conductores:
     get:
@@ -1199,23 +1139,87 @@ paths:
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
 
-  /suscripciones/me:
+  /mis-suscripciones:
     get:
       tags: [Suscripciones]
-      summary: Obtener suscripción activa del pasajero
-      operationId: getMiSuscripcion
-      x-required-roles: [pasajero]
+      summary: Listar suscripciones propias del usuario autenticado
+      operationId: listMySubscriptions
+      x-required-roles: [pasajero, admin_general]
       security:
         - bearerAuth: []
       responses:
         '200':
-          description: Suscripción del pasajero
+          description: Colección paginada de suscripciones propias; no solo la activa
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Suscripcion'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+                type: object
+                required: [data, links, meta, success]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/SuscripcionActual' }
+                  links: { type: object }
+                  meta: { type: object }
+                  success: { type: boolean }
+    post:
+      tags: [Suscripciones]
+      summary: Registrar suscripción propia
+      operationId: createMySubscription
+      x-required-roles: [pasajero, admin_general]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [plan_id, fecha_inicio, fecha_vencimiento]
+              properties:
+                plan_id: { type: integer, minimum: 1 }
+                fecha_inicio: { type: string, format: date }
+                fecha_vencimiento: { type: string, format: date }
+      responses:
+        '201':
+          description: Suscripción registrada
+
+  /mis-suscripciones/{id}:
+    get:
+      tags: [Suscripciones]
+      summary: Obtener una suscripción propia
+      operationId: getMySubscription
+      x-required-roles: [pasajero, admin_general]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Suscripción propia encontrada
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/SuscripcionActual' }
+                  success: { type: boolean }
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /mis-suscripciones/{id}/cancelar:
+    patch:
+      tags: [Suscripciones]
+      summary: Cancelar una suscripción propia
+      operationId: cancelMySubscription
+      x-required-roles: [pasajero, admin_general]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Suscripción cancelada
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -1319,6 +1323,424 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
+        '503':
+          description: No se pudo sincronizar con el servicio de tiempo real
+
+  /conductor/asignacion-actual:
+    get:
+      tags: [Conductores]
+      summary: Consultar asignación vigente del conductor autenticado
+      description: Node consulta esta ruta para revalidar tokens de conductor enviados directamente a su servicio interno.
+      operationId: getCurrentDriverAssignment
+      x-required-roles: [conductor]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Asignación vigente
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [micro_id, ruta_id, empresa_id]
+                    properties:
+                      micro_id: { type: integer }
+                      ruta_id: { type: integer }
+                      empresa_id: { type: integer }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /conductor/asignaciones:
+    get:
+      tags: [Conductores]
+      summary: Historial paginado de asignaciones del conductor autenticado
+      operationId: getDriverAssignments
+      x-required-roles: [conductor]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Colección paginada de `ConductorMicroActual`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaAsignacionesActual'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /admin/tiempo-real/acceso:
+    get:
+      tags: [Empresas]
+      summary: Consultar empresas activas autorizadas para seguimiento administrativo
+      description: Node usa este endpoint para autorizar y revalidar el namespace Socket.IO `/admin`.
+      operationId: getAdminRealtimeAccess
+      x-required-roles: [admin_general, admin_empresa]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Empresas autorizadas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [empresa_ids]
+                    properties:
+                      empresa_ids:
+                        type: array
+                        items: { type: integer, minimum: 1 }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /micros/activos:
+    get:
+      tags: [Micros]
+      summary: Catálogo público paginado de micros activos
+      description: |
+        Devuelve micros disponibles o en recorrido de empresas activas, con ruta
+        activa si está asignada. Incluye la última posición GPS cuando existe;
+        nunca incluye datos personales del conductor. Node recorre las páginas
+        al arrancar y recupera solo los micros `en_recorrido` con GPS válido.
+      operationId: listActiveMicros
+      security: []
+      parameters:
+        - name: empresa_id
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: ruta_id
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: per_page
+          in: query
+          schema: { type: integer, minimum: 1, default: 50 }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Colección paginada con `data`, `links`, `meta` y `success`
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, links, meta, success]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MicroPublicoActual'
+                  links: { type: object }
+                  meta: { type: object }
+                  success: { type: boolean }
+
+  /micros/{id}/asignaciones:
+    get:
+      tags: [Micros]
+      summary: Historial paginado de conductores asignados al micro
+      operationId: getMicroAssignments
+      x-required-roles: [admin_general, admin_empresa]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Colección paginada de asignaciones con fechas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaAsignacionesActual'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /posiciones:
+    get:
+      tags: [Tracking]
+      summary: Consultar historial GPS paginado
+      description: |
+        `admin_general` consulta todas las posiciones; `admin_empresa` solo
+        las de micros de sus empresas. `micro_id` filtra el historial de un micro.
+      operationId: listGpsPositions
+      x-required-roles: [admin_general, admin_empresa]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: micro_id
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: desde
+          in: query
+          schema: { type: string, format: date-time }
+        - name: hasta
+          in: query
+          schema: { type: string, format: date-time }
+        - name: per_page
+          in: query
+          schema: { type: integer, minimum: 1, default: 50 }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Colección paginada con `data`, `links`, `meta` y `success`
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, links, meta, success]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/PosicionGps' }
+                  links: { type: object }
+                  meta: { type: object }
+                  success: { type: boolean }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /mis-favoritos:
+    get:
+      tags: [Pasajero]
+      summary: Listar favoritos del usuario autenticado
+      operationId: listMyFavorites
+      x-required-roles: [pasajero, admin_general]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Colección paginada de favoritos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaFavoritosActual'
+    post:
+      tags: [Pasajero]
+      summary: Guardar una ruta o un micro como favorito
+      description: Enviar exactamente uno de `ruta_id` o `micro_id`. Si ya existe, devuelve 200; si se crea, 201.
+      operationId: createMyFavorite
+      x-required-roles: [pasajero, admin_general]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ruta_id: { type: integer, minimum: 1 }
+                micro_id: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Favorito ya existente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaFavoritoActual'
+        '201':
+          description: Favorito creado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaFavoritoActual'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /mis-favoritos/{id}:
+    delete:
+      tags: [Pasajero]
+      summary: Eliminar un favorito propio
+      operationId: deleteMyFavorite
+      x-required-roles: [pasajero, admin_general]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Favorito eliminado
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /mi-historial:
+    get:
+      tags: [Pasajero]
+      summary: Listar viajes registrados por el pasajero autenticado
+      operationId: listMyTrips
+      x-required-roles: [pasajero, admin_general]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Colección paginada de viajes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaHistorialActual'
+    post:
+      tags: [Pasajero]
+      summary: Registrar inicio de un viaje del pasajero
+      description: El micro opcional debe pertenecer a la ruta indicada. Las coordenadas de origen se envían juntas o se omiten.
+      operationId: createMyTrip
+      x-required-roles: [pasajero, admin_general]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ruta_id]
+              properties:
+                ruta_id: { type: integer, minimum: 1 }
+                micro_id: { type: integer, minimum: 1 }
+                origen_latitud: { type: number, minimum: -90, maximum: 90 }
+                origen_longitud: { type: number, minimum: -180, maximum: 180 }
+      responses:
+        '201':
+          description: Viaje registrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaHistorialActual'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /mi-historial/{id}:
+    get:
+      tags: [Pasajero]
+      summary: Consultar un viaje propio
+      operationId: getMyTrip
+      x-required-roles: [pasajero, admin_general]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Viaje encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaHistorialActual'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Pasajero]
+      summary: Borrar un viaje propio del historial
+      operationId: deleteMyTrip
+      x-required-roles: [pasajero, admin_general]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Viaje eliminado
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /mi-historial/{id}/finalizar:
+    patch:
+      tags: [Pasajero]
+      summary: Finalizar un viaje propio
+      description: Las coordenadas de destino se envían juntas o se omiten. Un viaje ya finalizado devuelve 409.
+      operationId: finishMyTrip
+      x-required-roles: [pasajero, admin_general]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                destino_latitud: { type: number, minimum: -90, maximum: 90 }
+                destino_longitud: { type: number, minimum: -180, maximum: 180 }
+      responses:
+        '200':
+          description: Viaje finalizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaHistorialActual'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /conductor/posicion:
+    post:
+      tags: [Tracking]
+      summary: Reportar GPS mediante el endpoint del conductor
+      description: |
+        Usa `latitud`, `longitud`, `velocidad` opcional y `fecha_hora` opcional.
+        Laravel persiste y sincroniza Node. La alternativa estricta
+        `/tracking/position` usa `lat`, `lng`, `speed` y devuelve 202.
+      operationId: sendConductorPosition
+      x-required-roles: [conductor]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [latitud, longitud]
+              properties:
+                latitud: { type: number, minimum: -90, maximum: 90 }
+                longitud: { type: number, minimum: -180, maximum: 180 }
+                velocidad: { type: number, minimum: 0 }
+                fecha_hora: { type: string, format: date-time }
+      responses:
+        '201':
+          description: Posición persistida y comunicada a Node
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '503':
+          description: Node no disponible; operación revertida
+
+  /conductor/finalizar:
+    post:
+      tags: [Tracking]
+      summary: Finalizar recorrido del conductor
+      description: Alias operativo de `POST /tracking/stop`.
+      operationId: finishConductorTrip
+      x-required-roles: [conductor]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Recorrido finalizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrackingStopResponse'
+        '503':
+          description: Node no disponible; operación revertida
 
   /tracking/position:
     post:
@@ -1331,8 +1753,8 @@ paths:
         la asignación actual del micro, persiste la posición y la comunica al
         servidor de tiempo real mediante su endpoint interno homónimo.
 
-        El servidor genera `fechaHora` al persistir la posición en
-        `POSICION_GPS`; el cliente no envía timestamp.
+        El servidor genera `fecha_hora` al persistir la posición en
+        `posiciones_gps`; este endpoint no admite timestamp del cliente.
       operationId: sendTrackingPosition
       x-required-roles: [conductor]
       security:
@@ -1371,8 +1793,8 @@ paths:
       summary: Finalizar recorrido del conductor
       description: |
         Endpoint público de Laravel. Marca el micro como disponible y el estado
-        operativo del conductor como sin conexión. La emisión de micro:stopped
-        hacia Socket.IO sigue pendiente de integración.
+        operativo del conductor como sin conexión y emite `micro:stopped` por
+        Socket.IO a pasajeros y administradores autorizados.
 
         Requiere un JWT de conductor; Laravel consulta su asignación actual.
       operationId: stopTracking
@@ -1400,6 +1822,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+        '503':
+          description: No se pudo sincronizar con el servicio de tiempo real
 
 components:
   securitySchemes:
@@ -1412,12 +1836,14 @@ components:
 
         Claims principales:
         - `sub`: id de USUARIO
-        - `role`: pasajero | conductor | admin_general | admin_empresa
-        - `empresaId`: empresa del usuario (null para admin_general y pasajero)
-        - `conductorPerfilId`: id de CONDUCTOR_PERFIL (solo conductor)
-        - `administradorPerfilId`: id de ADMINISTRADOR_EMPRESA_PERFIL
-        - `microId` y `rutaId`: asignación vigente del conductor
-        - `suscripcionId`: suscripción del pasajero, si aplica
+        - `rol`: pasajero | conductor | admin_general | admin_empresa
+        - `micro_id`, `ruta_id`: asignación del conductor al emitir el token;
+          Laravel revalida la asignación vigente antes de aceptar GPS
+        - `empresa_ids`: empresas asignadas al admin de empresa
+
+        Verificar roles y empresas contra Laravel; el token puede quedar
+        desactualizado tras una reasignación. Node conserva compatibilidad con
+        los nombres anteriores `role`, `microId` y `rutaId`.
 
         Ver [jwt-claims.md](jwt-claims.md).
 
@@ -1537,6 +1963,134 @@ components:
             $ref: '#/components/schemas/ErrorResponse'
 
   schemas:
+    RutaPublicaActual:
+      type: object
+      required: [id, empresa_id, nombre_ruta, trazado_ruta, activo]
+      properties:
+        id: { type: integer, minimum: 1 }
+        empresa_id: { type: integer, minimum: 1 }
+        nombre_ruta: { type: string }
+        trazado_ruta:
+          oneOf:
+            - $ref: '#/components/schemas/GeoJsonLineString'
+            - type: 'null'
+        activo: { type: boolean }
+        empresa: { type: object }
+        micros:
+          type: array
+          items: { $ref: '#/components/schemas/MicroPublicoActual' }
+        created_at: { type: [string, 'null'], format: date-time }
+        updated_at: { type: [string, 'null'], format: date-time }
+    MicroPublicoActual:
+      type: object
+      required: [id, empresa_id, ruta_id, placa, capacidad_pasajeros, estado]
+      properties:
+        id: { type: integer, minimum: 1 }
+        empresa_id: { type: integer, minimum: 1 }
+        ruta_id: { type: [integer, 'null'] }
+        placa: { type: string }
+        capacidad_pasajeros: { type: integer }
+        estado: { type: string, enum: [disponible, en_recorrido] }
+        empresa: { type: object }
+        ruta: { type: object }
+        ultima_posicion:
+          type: object
+          required: [latitud, longitud, velocidad, fecha_hora]
+          properties:
+            latitud: { type: number, minimum: -90, maximum: 90 }
+            longitud: { type: number, minimum: -180, maximum: 180 }
+            velocidad: { type: number, minimum: 0 }
+            fecha_hora: { type: string, format: date-time }
+    RespuestaMicroActual:
+      type: object
+      required: [data, success]
+      properties:
+        data:
+          anyOf:
+            - $ref: '#/components/schemas/MicroPublicoActual'
+            - $ref: '#/components/schemas/Micro'
+        success: { type: boolean }
+    ConductorMicroActual:
+      type: object
+      required: [id, conductor_perfil_id, micro_id, fecha_inicio, fecha_inicio_estimada, fecha_fin]
+      properties:
+        id: { type: integer }
+        conductor_perfil_id: { type: integer }
+        micro_id: { type: integer }
+        fecha_inicio: { type: string, format: date-time }
+        fecha_inicio_estimada: { type: boolean }
+        fecha_fin: { type: [string, 'null'], format: date-time }
+        conductor: { type: object }
+        micro: { type: object }
+    PaginaAsignacionesActual:
+      type: object
+      required: [data, links, meta, success]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/ConductorMicroActual' }
+        links: { type: object }
+        meta: { type: object }
+        success: { type: boolean }
+    FavoritoActual:
+      type: object
+      required: [id, usuario_id, ruta_id, micro_id, created_at]
+      properties:
+        id: { type: integer }
+        usuario_id: { type: integer }
+        ruta_id: { type: [integer, 'null'] }
+        micro_id: { type: [integer, 'null'] }
+        ruta: { type: object }
+        micro: { type: object }
+        created_at: { type: string, format: date-time }
+    RespuestaFavoritoActual:
+      type: object
+      required: [data, success]
+      properties:
+        data: { $ref: '#/components/schemas/FavoritoActual' }
+        success: { type: boolean }
+    PaginaFavoritosActual:
+      type: object
+      required: [data, links, meta, success]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/FavoritoActual' }
+        links: { type: object }
+        meta: { type: object }
+        success: { type: boolean }
+    HistorialActual:
+      type: object
+      required: [id, usuario_id, ruta_id, micro_id, fecha_inicio, fecha_fin]
+      properties:
+        id: { type: integer }
+        usuario_id: { type: integer }
+        ruta_id: { type: integer }
+        micro_id: { type: [integer, 'null'] }
+        origen_latitud: { type: [number, 'null'] }
+        origen_longitud: { type: [number, 'null'] }
+        destino_latitud: { type: [number, 'null'] }
+        destino_longitud: { type: [number, 'null'] }
+        fecha_inicio: { type: string, format: date-time }
+        fecha_fin: { type: [string, 'null'], format: date-time }
+        ruta: { type: object }
+        micro: { type: object }
+    RespuestaHistorialActual:
+      type: object
+      required: [data, success]
+      properties:
+        data: { $ref: '#/components/schemas/HistorialActual' }
+        success: { type: boolean }
+    PaginaHistorialActual:
+      type: object
+      required: [data, links, meta, success]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/HistorialActual' }
+        links: { type: object }
+        meta: { type: object }
+        success: { type: boolean }
     Rol:
       type: string
       enum: [pasajero, conductor, admin_general, admin_empresa]
@@ -1822,151 +2376,147 @@ components:
 
     Ruta:
       type: object
-      required: [id, empresaId, nombreRuta, trazadoRuta]
-      additionalProperties: false
+      required: [id, empresa_id, nombre_ruta, trazado_ruta, activo]
       properties:
         id:
           type: integer
           minimum: 1
-        empresaId:
+        empresa_id:
           type: integer
           minimum: 1
-        nombreRuta:
+        nombre_ruta:
           type: string
-        trazadoRuta:
-          $ref: '#/components/schemas/GeoJsonLineString'
+        trazado_ruta:
+          oneOf:
+            - $ref: '#/components/schemas/GeoJsonLineString'
+            - type: 'null'
+        activo: { type: boolean }
+        micros:
+          type: array
+          items:
+            anyOf:
+              - $ref: '#/components/schemas/MicroPublicoActual'
+              - $ref: '#/components/schemas/Micro'
 
     RutaCreate:
       type: object
-      required: [empresaId, nombreRuta, trazadoRuta]
+      required: [empresa_id, nombre_ruta, trazado_ruta]
       additionalProperties: false
       properties:
-        empresaId:
+        empresa_id:
           type: integer
           minimum: 1
-        nombreRuta:
+        nombre_ruta:
           type: string
-        trazadoRuta:
+        trazado_ruta:
           $ref: '#/components/schemas/GeoJsonLineString'
+        activo: { type: boolean }
 
     RutaUpdate:
       type: object
       additionalProperties: false
       properties:
-        nombreRuta:
+        empresa_id: { type: integer, minimum: 1 }
+        nombre_ruta:
           type: string
-        trazadoRuta:
+        trazado_ruta:
           $ref: '#/components/schemas/GeoJsonLineString'
+        activo: { type: boolean }
+
+    RespuestaRutaActual:
+      type: object
+      required: [data, success]
+      properties:
+        data: { $ref: '#/components/schemas/Ruta' }
+        success: { type: boolean }
 
     Micro:
       type: object
-      required: [id, empresaId, rutaId, conductorActualId, placa, capacidadPasajeros, estado]
-      additionalProperties: false
+      description: Recurso administrativo; puede incluir relaciones cargadas y fechas.
+      required: [id, empresa_id, ruta_id, conductor_actual_id, placa, capacidad_pasajeros, estado]
       properties:
         id:
           type: integer
           minimum: 1
-        empresaId:
+        empresa_id:
           type: integer
           minimum: 1
-        rutaId:
-          type: integer
+        ruta_id:
+          type: [integer, 'null']
           minimum: 1
-        conductorActualId:
-          type:
-            - integer
-            - 'null'
+        conductor_actual_id:
+          type: [integer, 'null']
           minimum: 1
           description: ID de CONDUCTOR_PERFIL en turno; null si no tiene conductor
         placa:
           type: string
-        capacidadPasajeros:
+        capacidad_pasajeros:
           type: integer
           minimum: 1
-          description: Capacidad para control de aforo
         estado:
           $ref: '#/components/schemas/EstadoMicro'
+        conductor_actual: { type: object }
+        ruta: { type: object }
+        empresa: { type: object }
+        ultima_posicion: { $ref: '#/components/schemas/PosicionGps' }
 
     MicroCreate:
       type: object
-      required: [empresaId, rutaId, placa, capacidadPasajeros]
+      required: [empresa_id, placa]
       additionalProperties: false
       properties:
-        empresaId:
+        empresa_id:
           type: integer
           minimum: 1
-        rutaId:
-          type: integer
+        ruta_id:
+          type: [integer, 'null']
           minimum: 1
-        conductorActualId:
-          type:
-            - integer
-            - 'null'
+        conductor_actual_id:
+          type: [integer, 'null']
           minimum: 1
         placa:
           type: string
-        capacidadPasajeros:
+          maxLength: 20
+        capacidad_pasajeros:
           type: integer
           minimum: 1
+          maximum: 100
         estado:
-          allOf:
-            - $ref: '#/components/schemas/EstadoMicro'
-          default: disponible
+          $ref: '#/components/schemas/EstadoMicro'
 
     MicroUpdate:
       type: object
       additionalProperties: false
       properties:
-        rutaId:
+        empresa_id:
           type: integer
           minimum: 1
-        conductorActualId:
-          type:
-            - integer
-            - 'null'
+        ruta_id:
+          type: [integer, 'null']
           minimum: 1
+        conductor_actual_id:
+          type: [integer, 'null']
+          minimum: 1
+          description: ID del perfil para asignar, o null para liberar; no se cambia durante un recorrido.
         placa:
           type: string
-        capacidadPasajeros:
+          maxLength: 20
+        capacidad_pasajeros:
           type: integer
           minimum: 1
+          maximum: 100
         estado:
           $ref: '#/components/schemas/EstadoMicro'
 
-    MicroAsignacionRequest:
+    MicroSocket:
       type: object
-      required: [conductorActualId]
-      additionalProperties: false
-      properties:
-        conductorActualId:
-          type:
-            - integer
-            - 'null'
-          minimum: 1
-          description: ID de CONDUCTOR_PERFIL; null para liberar la asignación
-
-    MicroEnVivo:
-      type: object
-      required: [microId, empresaId, rutaId, conductorPerfilId, placa, capacidadPasajeros, lat, lng, speed, status, lastSeen]
+      required: [microId, rutaId, lat, lng, speed, status, lastSeen]
       additionalProperties: false
       properties:
         microId:
           type: integer
           minimum: 1
-        empresaId:
-          type: integer
-          minimum: 1
         rutaId:
-          type: integer
-          minimum: 1
-        conductorPerfilId:
-          type:
-            - integer
-            - 'null'
-          minimum: 1
-        placa:
-          type: string
-        capacidadPasajeros:
           type: integer
           minimum: 1
         lat:
@@ -1987,10 +2537,7 @@ components:
         status:
           type: string
           enum: [moviendo, detenido, desconectado]
-          description: |
-            Estado en vivo del micro. Se deriva de `MICRO.estado` y de
-            `CONDUCTOR_PERFIL.estado_operativo`:
-            moviendo = en_recorrido, detenido = disponible, desconectado = sin_conexion.
+          description: Tras recuperar GPS antiguo se publica desconectado; las listas iniciales omiten micros detenidos.
         lastSeen:
           type: integer
           format: int64
@@ -1999,33 +2546,30 @@ components:
 
     PosicionGps:
       type: object
-      required: [id, microId, lat, lng, speed, fechaHora]
-      additionalProperties: false
-      description: |
-        Posición persistida en POSICION_GPS. `lat`, `lng` y `speed` equivalen a
-        `latitud`, `longitud` y `velocidad` en la base de datos.
+      required: [id, micro_id, latitud, longitud, velocidad, fecha_hora]
+      description: Recurso persistido en `posiciones_gps`; puede incluir la relación `micro` y fechas de creación.
       properties:
         id:
           type: integer
           minimum: 1
-        microId:
+        micro_id:
           type: integer
           minimum: 1
-        lat:
+        latitud:
           type: number
           format: double
           minimum: -90
           maximum: 90
-        lng:
+        longitud:
           type: number
           format: double
           minimum: -180
           maximum: 180
-        speed:
+        velocidad:
           type: number
           format: double
           minimum: 0
-        fechaHora:
+        fecha_hora:
           type: string
           format: date-time
 
@@ -2066,6 +2610,20 @@ components:
           type: number
           format: double
           minimum: 0
+
+    SuscripcionActual:
+      type: object
+      required: [id, usuario_id, plan_id, fecha_inicio, fecha_vencimiento, estado]
+      properties:
+        id: { type: integer, minimum: 1 }
+        usuario_id: { type: integer, minimum: 1 }
+        plan_id: { type: integer, minimum: 1 }
+        fecha_inicio: { type: string, format: date }
+        fecha_vencimiento: { type: string, format: date }
+        estado: { $ref: '#/components/schemas/EstadoSuscripcion' }
+        plan: { type: object }
+        created_at: { type: [string, 'null'], format: date-time }
+        updated_at: { type: [string, 'null'], format: date-time }
 
     Suscripcion:
       type: object
@@ -2213,7 +2771,7 @@ components:
         micros:
           type: array
           items:
-            $ref: '#/components/schemas/MicroEnVivo'
+            $ref: '#/components/schemas/MicroSocket'
 
     EtaRequest:
       type: object
