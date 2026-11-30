@@ -100,6 +100,60 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationError'
 
+  /auth/password/forgot:
+    post:
+      tags: [Autenticación]
+      summary: Solicitar recuperación de contraseña
+      description: |
+        Envía un token al correo de una cuenta activa. Devuelve la misma respuesta
+        aunque el correo no exista o la cuenta esté inactiva. El token vence en
+        60 minutos y la solicitud tiene un intervalo mínimo de 60 segundos.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [correo]
+              properties:
+                correo: { type: string, format: email }
+      responses:
+        '200':
+          description: Solicitud aceptada sin revelar si existe la cuenta.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MessageResponse' }
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /auth/password/reset:
+    post:
+      tags: [Autenticación]
+      summary: Confirmar nueva contraseña con token
+      description: El token recibido por correo se usa una sola vez.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [correo, token, password, password_confirmation]
+              properties:
+                correo: { type: string, format: email }
+                token: { type: string }
+                password: { type: string, format: password, minLength: 8 }
+                password_confirmation: { type: string, format: password, minLength: 8 }
+      responses:
+        '200':
+          description: Contraseña actualizada.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MessageResponse' }
+        '422':
+          description: Token inválido o vencido, o datos inválidos.
+
   /auth/me:
     get:
       tags: [Autenticación]
@@ -1755,6 +1809,36 @@ paths:
   # ---------------------------------------------------------------------------
   # Suscripciones del pasajero
   # ---------------------------------------------------------------------------
+  /pasajero/tiempo-real/acceso:
+    get:
+      tags: [Suscripciones]
+      summary: Consultar permiso efectivo de seguimiento
+      description: |
+        Requiere una cuenta activa con rol `pasajero`. Una suscripción Premium
+        solo concede acceso mientras su estado sea `activa`, el plan esté activo
+        y la fecha actual esté entre el inicio y el vencimiento inclusivos.
+        Una cuenta sin ese permiso recibe el límite gratuito. El invitado no
+        usa esta ruta y recibe el mismo límite gratuito al conectar a Socket.IO.
+      responses:
+        '200':
+          description: Permiso vigente.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [plan, max_micros]
+                    properties:
+                      plan: { type: string, enum: [gratuito, premium] }
+                      max_micros: { type: [integer, 'null'], description: '2 para gratuito; null para Premium sin límite.' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /mis-suscripciones:
     get:
       tags: [Suscripciones]
@@ -1775,7 +1859,10 @@ paths:
     post:
       tags: [Suscripciones]
       summary: Contratar suscripción
-      description: Crea una suscripción `activa` para el usuario autenticado con un plan activo.
+      description: |
+        Crea una suscripción `activa` para el usuario autenticado con un plan
+        activo sin permiso Premium. Un pasajero no puede asignarse Premium;
+        `admin_general` lo hace desde `/suscripciones`.
       requestBody:
         required: true
         content:
@@ -1791,6 +1878,8 @@ paths:
                 $ref: '#/components/schemas/SuscripcionResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/ValidationError'
 
@@ -2261,7 +2350,7 @@ components:
 
     Plan:
       type: object
-      required: [id, nombre_plan, costo, activo]
+      required: [id, nombre_plan, costo, activo, es_premium]
       properties:
         id:
           type: integer
@@ -2272,6 +2361,9 @@ components:
           format: double
         activo:
           type: boolean
+        es_premium:
+          type: boolean
+          description: Concede seguimiento sin límite mientras la suscripción esté vigente.
         created_at:
           type: string
           format: date-time
@@ -2688,6 +2780,9 @@ components:
           minimum: 0
         activo:
           type: boolean
+        es_premium:
+          type: boolean
+          description: Solo `admin_general` define este permiso; por defecto es false.
     SuscripcionInput:
       type: object
       required: [usuario_id, plan_id, fecha_inicio, fecha_vencimiento]

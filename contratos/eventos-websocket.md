@@ -1,190 +1,58 @@
-# Eventos WebSocket (Socket.IO)
+# Eventos Socket.IO
 
-> **Estado:** Aprobado
-> **Responsable:** David Montador
-> **Relacionado:** [openapi.yaml](openapi.yaml), [jwt-claims.md](jwt-claims.md), [payload-gps.md](payload-gps.md), [../diagramas/fuente/secuencia-gps-eta.mmd](../diagramas/fuente/secuencia-gps-eta.mmd)
+> Estado: implementación actual del backend. Ver también [REST](openapi.yaml), [JWT](jwt-claims.md) y [esquemas GPS](payload-gps.md).
 
+La URL local con Docker es `http://localhost:8001` y el path es `/socket.io/`. Socket.IO admite WebSocket y polling. El puerto `3001` queda dentro de la red Docker. El conductor envía GPS al endpoint REST de Laravel; Laravel lo persiste y lo reenvía a Node con una credencial interna temporal.
 
-## 1. Visión general
+## Pasajero: namespace principal `/`
 
-Este documento define el protocolo y contrato de eventos WebSocket para la difusión de posiciones GPS en tiempo real entre conductores y pasajeros.
+La conexión y `route:join` admiten invitados. `rutaId` debe ser un entero positivo. Para recibir el permiso Premium, el pasajero conecta con `auth: { token: JWT }`; Node consulta `GET /api/v1/pasajero/tiempo-real/acceso` y vuelve a validar el permiso cada 5 s. Un invitado, token inválido, plan vencido o cancelado y una cuenta sin Premium vigente reciben el límite gratuito de **dos micros por ruta**. Ante un fallo de verificación, Node aplica ese límite.
 
-- **Transporte:** Socket.IO sobre WebSocket (con fallback a polling)
-- **Autenticación:** JWT en endpoints HTTP (`/tracking/*`); WebSocket sin auth directo (filtrado por salas)
-- **Salas:** `ruta:{rutaId}` — cada pasajero solo recibe eventos de su ruta
-- **Frecuencia GPS:** Conductor envía cada 3–5 segundos
-- **Timeout offline:** 120 segundos sin señal → estado `desconectado`
-- **Checker offline:** Timer cada 15 segundos
+| Dirección | Evento | Carga | Resultado |
+| --- | --- | --- | --- |
+| Cliente → servidor | `route:join` | `rutaId` como número, por ejemplo `3` | Recibe `route:joined` con los micros autorizados. |
+| Cliente → servidor | `route:leave` | `rutaId` como número | Deja de seguir la ruta; no hay confirmación. |
+| Cliente → servidor | `eta:request` | `{ "microId": 12, "lat": -18.0146, "lng": -70.2536 }` | Respuesta por callback o `eta:response`. |
+| Servidor → cliente | `route:joined` | `{ "rutaId": 3, "micros": [Micro] }` | Lista completa de los micros autorizados. Se repite si cambia la selección o el permiso. El cliente debe reemplazar la lista anterior de esa ruta. |
+| Servidor → cliente | `micro:position` | `Micro` | Nueva posición de un micro autorizado. |
+| Servidor → cliente | `micro:offline` | `{ "microId": 12, "lastSeen": 1700000000000 }` | Más de 120 s sin GPS de un micro autorizado. |
+| Servidor → cliente | `micro:stopped` | `{ "microId": 12 }` | Recorrido finalizado de un micro autorizado. |
+| Servidor → cliente | `error` | `{ "message": "rutaId inválido" }` | Validación o límite de eventos. |
 
----
+`Micro` tiene **solo** `microId`, `rutaId`, `lat`, `lng`, `speed`, `status` y `lastSeen`. Los ID son enteros positivos; `speed` está en m/s; `lastSeen` es Unix en milisegundos. `status` vale `moviendo`, `desconectado` o `detenido`. `speedSamples`, `empresaId`, datos del conductor y otros campos internos nunca aparecen en este DTO. `route:joined` omite micros detenidos.
 
-## 2. Eventos: Cliente → Servidor
+El nivel gratuito conserva los micros que ya sigue mientras estén activos y completa los espacios disponibles por `microId` ascendente. Si uno termina, `micro:stopped` va seguido de un nuevo `route:joined` con su reemplazo. Premium recibe todos los micros activos. Al reconectar se calcula de nuevo la selección; al vencer o cancelar Premium, un nuevo `route:joined` reduce la lista a dos. `eta:request` solo admite micros que la conexión sigue en ese momento.
 
-### 2.1 `route:join`
-Une al pasajero a la sala de una ruta para recibir posiciones.
+`eta:request` valida micro y coordenadas. Con callback, Node responde `callback(null, { microId, etaSeconds, estimated: true })` o `callback({ error: "..." })`. Sin callback emite `eta:response` con el objeto de éxito o error. ETA usa distancia en línea recta y velocidad media en memoria, con mínimo de 2 m/s; es una **estimación**, no considera trazado, tráfico ni paraderos. El límite es 60 eventos por minuto y conexión para `route:join`, `route:leave` y `eta:request` en conjunto.
 
-| Campo | Tipo | Requerido | Descripción |
-|-------|------|-----------|-------------|
-| `rutaId` | integer | ✓ | ID de la ruta a suscribirse |
+## Administración: namespace `/admin`
 
-**Ejemplo:**
-```json
-1
-3
-Respuesta: route:joined (ver 3.1)
-2.2 route:leave
-Sale de la sala de una ruta.
-Campo	Tipo	Requerido	Descripción
-rutaId	integer	✓	ID de la ruta a desuscribirse
-Ejemplo:
-3
-Respuesta: Ninguna (solo sale de la sala)
-2.3 eta:request
-Solicita tiempo estimado de llegada (ETA) para un micro desde la posición del pasajero.
-Campo	Tipo	Requerido	Descripción
-microId	integer	✓	ID del micro objetivo
-lat	number	✓	Latitud del pasajero [-90, 90]
-lng	number	✓	Longitud del pasajero [-180, 180]
-Ejemplo:
-{
-  "microId": 12,
-  "lat": -18.0146,
-  "lng": -70.2536
-}
-Respuesta: eta:response (ver 3.4) — vía callback (preferido) o evento
-3. Eventos: Servidor → Cliente
-3.1 route:joined
-Confirmación de unión a ruta con lista actual de micros.
-Campo	Tipo	Descripción
-rutaId	integer	ID de la ruta
-micros	array[Micro]	Array de micros activos en la ruta
-Ejemplo:
-{
-  "rutaId": 3,
-  "micros": [
-    {
-      "microId": 12,
-      "rutaId": 3,
-      "lat": -18.0146,
-      "lng": -70.2536,
-      "speed": 8.5,
-      "status": "moviendo",
-      "lastSeen": 1700000000000
-    },
-    {
-      "microId": 15,
-      "rutaId": 3,
-      "lat": -18.0201,
-      "lng": -70.2600,
-      "speed": 0,
-      "status": "detenido",
-      "lastSeen": 1699999950000
-    }
-  ]
-}
-3.2 micro:position
-Broadcast de nueva posición GPS de un micro (cada 3–5 seg).
-Campo	Tipo	Descripción
-microId	integer	ID del micro
-rutaId	integer	ID de la ruta
-lat	number	Latitud [-90, 90]
-lng	number	Longitud [-180, 180]
-speed	number	Velocidad en m/s (≥0)
-status	string	"moviendo" | "detenido" | "desconectado"
-lastSeen	integer	Timestamp ms (Date.now())
-Ejemplo:
-{
-  "microId": 12,
-  "rutaId": 3,
-  "lat": -18.0150,
-  "lng": -70.2540,
-  "speed": 8.2,
-  "status": "moviendo",
-  "lastSeen": 1700000005000
-}
-Destino: Sala ruta:{rutaId} (todos los pasajeros suscritos a esa ruta)
-3.3 micro:offline
-Broadcast cuando un micro supera el timeout sin enviar GPS (120 seg por defecto).
-Campo	Tipo	Descripción
-microId	integer	ID del micro desconectado
-lastSeen	integer	Timestamp ms del último GPS recibido
-Ejemplo:
-{
-  "microId": 12,
-  "lastSeen": 1699999880000
-}
-Destino: Sala ruta:{rutaId}  
-Trigger: Timer interno cada 15s detecta now - lastSeen > OFFLINE_AFTER_MS
-3.4 micro:stopped
-Broadcast cuando el conductor finaliza el recorrido (POST /tracking/stop).
-Campo	Tipo	Descripción
-microId	integer	ID del micro detenido
-Ejemplo:
-{
-  "microId": 12
-}
-Destino: Sala ruta:{rutaId}  
-Estado interno: Micro pasa a status: "detenido"
-3.5 eta:response
-Respuesta a eta:request con tiempo estimado de llegada.
-Campo	Tipo	Descripción
-microId	integer	ID del micro consultado
-etaSeconds	integer	Segundos estimados hasta llegada
-estimated	boolean	Siempre true (no considera tráfico ni recorridos)
-Ejemplo éxito:
-{
-  "microId": 12,
-  "etaSeconds": 180,
-  "estimated": true
-}
-Ejemplo error:
-{
-  "error": "Micro no encontrado"
-}
-Entrega: Vía callback del eta:request (preferido) o evento eta:response si no hay callback
-3.6 error
-Errores de validación en eventos de entrada.
-Campo	Tipo	Descripción
-message	string	Descripción del error
-Ejemplos:
-{ "message": "rutaId inválido" }
-{ "message": "Parámetros inválidos: microId, lat, lng requeridos" }
-4. Modelo Micro (común en route:joined y micro:position)
-interface Micro {
-  microId: number;           // ≥1
-  rutaId: number;            // ≥1
-  lat: number;               // -90 a 90
-  lng: number;               // -180 a 180
-  speed: number;             // ≥0 (m/s)
-  status: 'moviendo' | 'detenido' | 'desconectado';
-  lastSeen: number;          // timestamp ms (Date.now())
-}
-Estados:
-- moviendo: Recibiendo GPS activo
-- detenido: Conductor llamó POST /tracking/stop
-- desconectado: Sin GPS > OFFLINE_AFTER_MS (default 120s)
-5. Endpoints HTTP relacionados (Conductor)
-Ver openapi.yaml (openapi.yaml) para schemas completos.
-Endpoint	Auth	Body	Respuesta
-POST /tracking/position	JWT Bearer	{lat, lng, speed}	202 {ok} / 400 / 401 / 429
-POST /tracking/stop	JWT Bearer	{}	200 {ok} / 401 / 429
-JWT Claims requeridos: role=conductor, microId, rutaId  
-Ver jwt-claims.md (jwt-claims.md)
-6. Parámetros de configuración
-Variable	Default	Descripción
-OFFLINE_AFTER_MS	120000	Ms sin GPS para marcar desconectado
-CHECK_INTERVAL_MS	15000	Intervalo del timer offline checker
-SPEED_SAMPLES_MAX	60	Máximo muestras de velocidad para promedio ETA
-MIN_SPEED_MS	2	Velocidad mínima para cálculo ETA (m/s)
-7. Secuencia típica
-Ver diagrama: secuencia-gps-eta.mmd (../diagramas/fuente/secuencia-gps-eta.mmd)
-1. Conductor → POST /tracking/position (cada 3–5s)
-2. Servidor → Valida JWT, guarda en memoria, emite micro:position a sala ruta:{id}
-3. Pasajero → route:join (rutaId) → recibe route:joined con micros actuales
-4. Pasajero → eta:request {microId, lat, lng} → recibe eta:response
-5. Conductor → POST /tracking/stop → emite micro:stopped
-6. Timer 15s → Si micro sin GPS > 120s → emite micro:offline
-8. Validación y testing
-- Payloads: Ver payload-gps.md (payload-gps.md) para JSON Schemas
-- Ejemplos: Todos los ejemplos arriba son válidos y probados
-- Pruebas manuales: Conectar con socket.io-client, emitir eventos, verificar respuestas
+El cliente conecta a `/admin` con `auth: { token: JWT }`. Node consulta `GET /api/v1/admin/tiempo-real/acceso` de Laravel y acepta solo `admin_general` o `admin_empresa` con empresas activas autorizadas. Las salas `empresa:{id}` se asignan en el servidor; el cliente no las elige.
+
+| Evento recibido | Carga | Uso |
+| --- | --- | --- |
+| `fleet:joined` | `{ "empresaIds": [11], "micros": [Micro] }` | Lista inicial de micros autorizados. Se repite si cambia el alcance de empresas. |
+| `micro:position` | `Micro` | GPS nuevo de una empresa autorizada. |
+| `micro:offline` | `{ "microId": 12, "lastSeen": 1700000000000 }` | Micro sin GPS reciente. |
+| `micro:stopped` | `{ "microId": 12 }` | Recorrido finalizado. |
+| `admin:revoked` | `{ "message": "..." }` | Sesión caducada, acceso revocado o fallo de revalidación; Node desconecta al cliente. |
+
+Node vuelve a validar la autorización cada 5 s por defecto. Las listas y eventos de `/admin` usan el mismo DTO público `Micro`, sin datos personales del conductor. Para consultar datos administrativos adicionales se usa la API REST con JWT y alcance por empresa.
+
+## Arranque, recuperación y frescura
+
+Antes de aceptar conexiones, Node consulta todas las páginas de `GET /api/v1/micros/activos` en Laravel. Recupera solo micros con `estado: en_recorrido`, ruta y empresa activas y `ultima_posicion` válida. Conserva la fecha real del GPS: si supera `OFFLINE_AFTER_MS` (120 000 ms por defecto), aparece como `desconectado`; no se presenta como posición fresca. Micros disponibles, detenidos o sin GPS no entran en la lista. Una carga tardía no reemplaza un GPS nuevo ni reactiva un recorrido detenido.
+
+Si Laravel no responde, Node reintenta cada 5 s y espera la recuperación antes de aceptar sockets. El log `Posiciones GPS recuperadas: N` confirma el arranque; `N=0` también es válido cuando no hay recorridos con GPS guardado. Tras arrancar, un temporizador revisa cada 15 s el estado offline.
+
+## Comprobación local
+
+Desde el repositorio de infraestructura:
+
+```bash
+sudo docker compose up -d --wait
+sudo docker compose logs --tail=30 websocket
+curl 'http://localhost:8001/socket.io/?EIO=4&transport=polling'
+```
+
+El handshake debe empezar por `0{`. La recuperación con datos reales se comprueba iniciando un recorrido, enviando GPS, reiniciando `websocket` y leyendo `route:joined` o `fleet:joined` al conectar de nuevo.
