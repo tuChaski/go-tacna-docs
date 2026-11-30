@@ -7,6 +7,8 @@
 
 ## Vigencia
 
+El pasajero puede conectar a Socket.IO sin JWT como invitado con un máximo de dos micros por ruta. Para seguimiento Premium envía `auth: { token: JWT }`; Node consulta `GET /api/v1/pasajero/tiempo-real/acceso` y revalida el permiso cada 5 s. El token de recuperación de contraseña se envía por correo y **no** es un JWT de acceso.
+
 | Parámetro | Valor por defecto | Variable |
 |---|---|---|
 | Algoritmo | HS256 | `JWT_ALGO` |
