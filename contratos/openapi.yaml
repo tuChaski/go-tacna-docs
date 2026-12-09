@@ -44,6 +44,8 @@ tags:
     description: Planes de suscripción.
   - name: Suscripciones
     description: Suscripciones administradas y suscripciones del pasajero.
+  - name: Mis viajes
+    description: Historial privado de unidades consultadas, seguidas y abordadas manualmente.
 security:
   - bearerAuth: []
 paths:
@@ -295,6 +297,174 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /mis-viajes:
+    get:
+      tags: [Mis viajes]
+      summary: Listar historial propio
+      description: Solo pasajero autenticado. Orden descendente por fecha e ID. Los viajes confirmados proceden de una declaración manual del pasajero.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - { name: per_page, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 15 } }
+      responses:
+        '200':
+          description: Lista con data, links y meta de paginación.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, links, meta]
+                properties:
+                  success: { type: boolean, const: true }
+                  data: { type: array, items: { $ref: '#/components/schemas/MiViaje' } }
+                  links: { type: object }
+                  meta: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    delete:
+      tags: [Mis viajes]
+      summary: Borrar todos los registros propios
+      responses:
+        '200': { description: Historial eliminado; data es null. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /mis-viajes/configuracion:
+    get:
+      tags: [Mis viajes]
+      summary: Consultar consentimiento para historial opcional
+      responses:
+        '200': { description: data contiene historial_consultas y conservacion_dias. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    patch:
+      tags: [Mis viajes]
+      summary: Activar o desactivar historial opcional
+      description: Al desactivar se eliminan los registros consultado y seguido; se conservan los viajes confirmados.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [historial_consultas]
+              properties:
+                historial_consultas: { type: boolean }
+      responses:
+        '200': { description: Configuración actualizada. }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /mis-viajes/actividad:
+    post:
+      tags: [Mis viajes]
+      summary: Registrar unidad consultada o seguida
+      description: Requiere consentimiento opcional activo. La misma unidad se deduplica durante el día local; seguido puede reemplazar consultado. Nunca confirma abordaje.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [micro_id, tipo]
+              properties:
+                micro_id: { type: integer }
+                tipo: { type: string, enum: [consultado, seguido] }
+      responses:
+        '201': { description: Registro creado; data contiene MiViaje. }
+        '200': { description: Registro del día reutilizado o actualizado. }
+        '409': { description: Historial opcional desactivado. }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /mis-viajes/confirmar:
+    post:
+      tags: [Mis viajes]
+      summary: Confirmar manualmente que abordó un micro
+      description: Exige recorrido activo y asignación histórica vigente. Conserva placa, ruta y asignación al momento. Repetir durante cinco minutos devuelve el mismo registro. No utiliza GPS del pasajero.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [micro_id]
+              properties:
+                micro_id: { type: integer }
+      responses:
+        '201': { description: Viaje confirmado; data contiene MiViaje. }
+        '200': { description: Confirmación reciente ya existente. }
+        '409': { description: Micro sin recorrido activo verificable. }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /mis-viajes/{recorrido}:
+    parameters:
+      - { name: recorrido, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: [Mis viajes]
+      summary: Consultar registro propio
+      responses:
+        '200':
+          description: Registro propio.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: '#/components/schemas/MiViaje' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Mis viajes]
+      summary: Eliminar registro propio
+      responses:
+        '200': { description: Registro eliminado; data es null. }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /mis-viajes/{recorrido}/contacto:
+    get:
+      tags: [Mis viajes]
+      summary: Preparar contacto autorizado para objetos perdidos
+      description: Solo dueño de un viaje confirmado de hasta 30 días con conductor histórico que mantenga autorización. Limitado a tres consultas por hora. El cliente permite editar el mensaje y abre WhatsApp; nunca lo envía automáticamente.
+      parameters:
+        - { name: recorrido, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: data contiene url_base, mensaje_sugerido y aviso. url_base incluye el número consentido y nunca aparece en catálogos públicos.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      url_base: { type: string, format: uri, example: 'https://wa.me/51912345678' }
+                      mensaje_sugerido: { type: string }
+                      aviso: { type: string }
+        '404': { description: No autorizado, no disponible o no pertenece al pasajero. }
+        '429': { description: Límite de consultas alcanzado. }
+
+  /conductor/whatsapp:
+    get:
+      tags: [Conductores]
+      summary: Consultar autorización propia de WhatsApp
+      responses:
+        '200': { description: data contiene autorizado, numero y telefono_perfil_disponible; solo se entrega al propio conductor. }
+    patch:
+      tags: [Conductores]
+      summary: Autorizar, actualizar o retirar contacto de objetos perdidos
+      description: Celular peruano en formato internacional 51 seguido de nueve dígitos. autorizado=false borra el número almacenado. El teléfono del perfil se usa solo con autorización expresa.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [autorizado]
+              properties:
+                autorizado: { type: boolean }
+                numero: { type: string, example: '912345678' }
+                usar_telefono_perfil: { type: boolean }
+      responses:
+        '200': { description: Configuración actualizada. }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
   /rutas:
     get:
       tags: [Catálogo público]
@@ -369,6 +539,47 @@ paths:
                       properties:
                         id: { type: integer }
                         nombre_corto: { type: string, example: 'Ruta 101' }
+
+  /viajes/alternativas:
+    get:
+      tags: [Catálogo público]
+      summary: Recomendar una línea para viajar entre dos coordenadas
+      description: |
+        Público para invitados y usuarios autenticados. Analiza el único trazado
+        registrado por ruta y solo acepta abordaje anterior al descenso en ese
+        trazado. No acredita que exista un sentido oficial de ida/vuelta ni un
+        paradero. Busca progresivamente a 250, 500 y 900 metros, con máximo
+        1200 metros de caminata total aproximada y cinco alternativas. Las
+        caminatas son distancias en línea recta, no trayectos por calles. No
+        estima el tiempo de viaje en micro ni clasifica una opción como rápida
+        sin telemetría suficiente. `micros_reportando` cuenta unidades con GPS
+        reciente; no autoriza seguirlas, lo cual sigue sujeto al plan.
+      security: []
+      parameters:
+        - { name: origen_lat, in: query, required: true, schema: { type: number, minimum: -90, maximum: 90 } }
+        - { name: origen_lng, in: query, required: true, schema: { type: number, minimum: -180, maximum: 180 } }
+        - { name: destino_lat, in: query, required: true, schema: { type: number, minimum: -90, maximum: 90 } }
+        - { name: destino_lng, in: query, required: true, schema: { type: number, minimum: -180, maximum: 180 } }
+      responses:
+        '200':
+          description: Alternativas ordenadas; puede ser una lista vacía con mensaje.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data:
+                    type: object
+                    required: [alternativas, radio_busqueda_m, mensaje]
+                    properties:
+                      alternativas:
+                        type: array
+                        items: { $ref: '#/components/schemas/AlternativaViaje' }
+                      radio_busqueda_m: { type: [integer, 'null'] }
+                      mensaje: { type: [string, 'null'] }
+        '422': { $ref: '#/components/responses/ValidationError' }
 
   /rutas/{ruta}/basica:
     get:
@@ -2235,6 +2446,73 @@ components:
         type: integer
 
   schemas:
+    MiViaje:
+      type: object
+      required: [id, tipo, estado, micro_id, ruta_id, placa, ruta, fecha, contacto_disponible]
+      properties:
+        id: { type: integer }
+        tipo: { type: string, enum: [consultado, seguido, confirmado] }
+        estado: { type: string, enum: [registrado, confirmado_por_pasajero] }
+        micro_id: { type: integer }
+        ruta_id: { type: integer }
+        placa: { type: [string, 'null'], description: Placa capturada al registrar. }
+        ruta: { type: [string, 'null'], description: Nombre capturado al registrar. }
+        fecha: { type: string, format: date-time }
+        contacto_disponible: { type: boolean, description: Disponibilidad del conductor asignado entonces; se revalida al solicitar el contacto. }
+
+    AlternativaViaje:
+      type: object
+      required: [ruta_id, nombre_ruta, codigo_ruta, colores, sentido, abordaje, descenso, caminar_origen_m, caminar_destino_m, caminata_total_m, caminata_min_aprox, distancia_micro_m, tiempo_viaje_min, segmento, precision, clasificacion, micros_reportando]
+      properties:
+        ruta_id: { type: integer }
+        nombre_ruta: { type: string }
+        codigo_ruta: { type: string }
+        colores:
+          type: object
+          required: [principal, secundario, adicional, verificado]
+          properties:
+            principal: { type: string }
+            secundario: { type: [string, 'null'] }
+            adicional: { type: [string, 'null'] }
+            verificado: { type: boolean, description: 'False si no hay color oficial validado.' }
+        sentido: { type: string, const: trazado_registrado }
+        abordaje: { $ref: '#/components/schemas/PuntoViaje' }
+        descenso: { $ref: '#/components/schemas/PuntoViaje' }
+        caminar_origen_m: { type: integer, minimum: 0 }
+        caminar_destino_m: { type: integer, minimum: 0 }
+        caminata_total_m: { type: integer, minimum: 0 }
+        caminata_min_aprox: { type: integer, minimum: 0 }
+        distancia_micro_m: { type: integer, minimum: 0 }
+        tiempo_viaje_min: { type: 'null', description: 'Sin estimación fiable en esta etapa.' }
+        segmento:
+          type: object
+          required: [type, coordinates]
+          properties:
+            type: { type: string, const: LineString }
+            coordinates:
+              type: array
+              minItems: 2
+              items:
+                type: array
+                prefixItems: [{ type: number }, { type: number }]
+                minItems: 2
+                maxItems: 2
+        precision:
+          type: object
+          required: [caminata, abordaje, sentido, tiempo]
+          properties:
+            caminata: { type: string, const: linea_recta_aproximada }
+            abordaje: { type: string, const: punto_sugerido_no_paradero }
+            sentido: { type: string, const: solo_trazado_registrado }
+            tiempo: { type: string, const: no_disponible }
+        clasificacion: { type: string, enum: [recomendada, menos_caminata, otra] }
+        micros_reportando: { type: integer, minimum: 0 }
+    PuntoViaje:
+      type: object
+      required: [lat, lng]
+      properties:
+        lat: { type: number }
+        lng: { type: number }
     Rol:
       type: string
       enum: [pasajero, conductor, admin_general, admin_empresa]
