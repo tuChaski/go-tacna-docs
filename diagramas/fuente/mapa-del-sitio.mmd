@@ -1,37 +1,41 @@
-flowchart LR
-    GT["Go Tacna"] --> WEB["Web pública"]
-    GT --> ADM["Administración web"]
-    GT --> APP["App Android"]
-
-    WEB --> PUB["Inicio y mapa público"]
-    WEB --> CUENTA["Registro, acceso y cuenta"]
-
-    ADM --> LOGIN["Inicio de sesión por rol"]
-    LOGIN --> GENERAL["Administrador general"]
-    LOGIN --> EMPRESA["Administrador de empresa"]
-    GENERAL --> EMPRESAS["Empresas y cuentas administrativas"]
-    GENERAL -.-> PG["Dashboard general y pasajeros"]
-    GENERAL -.-> PLANES["Planes y beneficios Premium"]
-    GENERAL -.-> GLOBAL["Supervisión general"]
-    EMPRESA --> CONTEXTO["Empresa autorizada seleccionada"]
-    CONTEXTO --> RUTAS["Rutas y trazados"]
-    CONTEXTO --> MICROS["Micros y asignaciones actuales"]
-    CONTEXTO --> CONDUCTORES["Conductores y credenciales"]
-    CONTEXTO -.-> FLOTA["Dashboard y monitoreo de su flota"]
-
-    APP --> ENTRADA["Bienvenida: invitado o iniciar sesión"]
-    ENTRADA --> PASAJERO["Mapa del pasajero"]
-    ENTRADA --> DRIVER["Modo Conductor con cuenta de empresa"]
-    PASAJERO --> CONSULTA["Ruta, micro, ubicación y ETA"]
-    PASAJERO --> ESPERA["Ubicación y punto de espera"]
-    PASAJERO --> PERFIL["Perfil y favoritos con cuenta"]
-    PASAJERO -.-> HIST["Historial y datos del conductor"]
-    PASAJERO -.-> PREMIUM["Beneficios Premium futuros"]
-    DRIVER --> ASIGNADO["Micro y ruta asignados"]
-    DRIVER --> SALIDA["Inicio, recorrido activo y finalización"]
-    DRIVER --> GPS["Estado del GPS y conexión"]
-
-    classDef ampliacion fill:#fff7ed,stroke:#c2410c,stroke-dasharray:5 5,color:#7c2d12
-    classDef canal fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
-    class PG,PLANES,GLOBAL,FLOTA,HIST,PREMIUM ampliacion
-    class WEB,ADM,APP canal
+flowchart TD
+    ROOT["Go Tacna"] --> APP["App Android"]
+    ROOT --> WEB["Web"]
+    APP --> HOME["Bienvenida /(auth)"]
+    HOME -->|Invitado| ROUTES
+    PLAN["Cómo llegar /trip-planner"]
+    HOME --> LOGIN["/login"]
+    HOME --> REGISTER["/register → /success"]
+    REGISTER --> LOGIN
+    LOGIN -->|pasajero| ROUTES["Ver rutas /passenger"]
+    LOGIN -->|conductor| DRIVER["/driver"]
+    PLAN <-->|pestañas fijas| ROUTES
+    PLAN --> POINTS["Desde / Hasta · lugar, ubicación o mapa"]
+    POINTS --> OPTIONS["Alternativas → selección en mapa"]
+    ROUTES --> LINES["Seleccionar líneas → unidades"]
+    LINES --> DETAIL["Ficha del micro → ubicación / ETA disponible"]
+    OPTIONS --- WALKNOTE["Geometría peatonal si proveedor responde; respaldo aproximado indicado"]
+    PLAN --> ACCOUNT["/account · requiere sesión para datos personales"]
+    ROUTES --> ACCOUNT
+    ACCOUNT --> EDIT["/edit-profile"]
+    ACCOUNT --> PASSWORD["/change-password"]
+    ACCOUNT --> FAV["/favorites"]
+    ACCOUNT --> TRIPS["/my-trips"]
+    TRIPS --> RECORD["/trip-record"]
+    RECORD --> CONTACT["Contacto permitido por API"]
+    DRIVER --> ASSIGN["Asignación / ausencia de unidad"]
+    ASSIGN --> START["Iniciar → activo → finalizar"]
+    DRIVER --> PROFILE["/driver-profile"]
+    PROFILE --> WA["/driver-whatsapp · autorización de contacto"]
+    PROFILE --> EDIT
+    PROFILE --> PASSWORD
+    ACCOUNT -->|cerrar sesión| HOME
+    DRIVER -->|cerrar sesión| HOME
+    WEB --> PUBLIC["/ · sitio público /mapa"]
+    WEB --> ACCESS["/login /registro /cuenta"]
+    ACCESS --> GENERAL["/admin · administrador general"]
+    ACCESS --> COMPANY["/admin/empresa · alcance autorizado"]
+    GENERAL --> MANAGEMENT["Empresas, cuentas, planes y supervisión"]
+    COMPANY --> FLEET["Rutas / trazados, micros, conductores y seguimiento"]
+    NOTE["Pantallas existentes no acreditan aceptación pública. Recuperación API y límites por plan se validan aparte."]
+    APP --- NOTE

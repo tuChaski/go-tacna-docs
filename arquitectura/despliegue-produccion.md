@@ -47,6 +47,7 @@ El Nginx del host es el único proceso que escucha en interfaces públicas. La a
 La fuente editable está en [despliegue-produccion.mmd](despliegue-produccion.mmd).
 
 ```mermaid
+%% Vista de configuración; no certifica el estado actual del VPS.
 flowchart TB
     usuario["Usuario<br/>Navegador web"]
     raiz["go-tacna.site"]
@@ -79,7 +80,8 @@ flowchart TB
     ingress -->|"/socket.io/"| websocket
     gateway -->|"HTTP interno :8000"| backend
     backend -->|"SQL"| postgres
-    websocket -.->|"persistencia no integrada"| postgres
+    backend -->|"puente firmado /tracking/*"| websocket
+    websocket -->|"recuperación y permisos HTTP"| backend
     k3s -.->|"alternativa no desplegada para la app"| hostNginx
 
     classDef client fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
@@ -93,6 +95,9 @@ flowchart TB
     class ingress,frontend,gateway,backend,websocket service
     class postgres database
     class k3s inactive
+
+    scheduler["historial-scheduler"] --> postgres
+    movil["App Android"] -->|"HTTPS REST / Socket.IO"| hostNginx
 ```
 
 ## 3. Red Docker, puertos y volúmenes
@@ -102,6 +107,7 @@ La red `gotacna-net` es una red bridge privada de Compose. Todos los servicios s
 La fuente editable está en [red-docker-produccion.mmd](red-docker-produccion.mmd).
 
 ```mermaid
+%% Vista de configuración; no certifica el estado actual del VPS.
 flowchart LR
     host["Host VPS<br/>Nginx :80 / :443"]
 
@@ -116,7 +122,7 @@ flowchart LR
 
     pgVolume[("postgres_data<br/>/var/lib/postgresql/data")]
     vendorVolumes["backend_vendor<br/>gateway_vendor"]
-    nodeVolume["location_node_modules"]
+    nodeVolume["realtime_node_modules"]
     dbPublished["127.0.0.1:5432 → 5432<br/>solo mantenimiento"]
     gatewayPublished["127.0.0.1:8001 → 80<br/>único puerto de aplicación"]
 
@@ -144,6 +150,11 @@ flowchart LR
     class postgres database
     class pgVolume,vendorVolumes,nodeVolume volume
     class dbPublished,gatewayPublished published
+
+    scheduler["historial-scheduler · schedule:work"]
+    scheduler --> postgres
+    backend -->|"puente firmado"| websocket
+    websocket -->|"recuperación y permisos"| backend
 ```
 
 | Recurso | Tipo | Uso |
@@ -163,6 +174,7 @@ El código del backend, gateway y websocket se monta mediante bind mounts desde 
 La fuente editable está en [flujo-peticion-produccion.mmd](flujo-peticion-produccion.mmd).
 
 ```mermaid
+%% Vista de configuración; no certifica el estado actual del VPS.
 sequenceDiagram
     autonumber
     participant U as Navegador
@@ -210,6 +222,7 @@ El Nginx interno reenvía el host y el esquema originales mediante `X-Forwarded-
 La fuente editable está en [requisitos-web-operativa.mmd](requisitos-web-operativa.mmd).
 
 ```mermaid
+%% Vista de configuración; no certifica el estado actual del VPS.
 flowchart TD
     subgraph base["Infraestructura base"]
         vps["VPS con IP pública<br/>y acceso SSH"]

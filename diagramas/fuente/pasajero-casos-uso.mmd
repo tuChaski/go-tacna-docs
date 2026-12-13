@@ -1,33 +1,20 @@
-%% Diagrama de Casos de Uso - Pasajero
-%% Estado: En revisión
-%% Responsable: David Montador
-%% Relacionado: T079
-
 flowchart LR
-    Pasajero(["👤 Pasajero"])
-
-    subgraph SIS["Sistema de Monitoreo de Buses - Pasajero"]
-        direction LR
-        CU1([Registrarse])
-        CU2([Iniciar sesión])
-        CU3([Cerrar sesión])
-        CU4([Seleccionar ruta de bus])
-        CU5([Ver bus en tiempo real en mapa])
-        CU6([Filtrar buses por ruta])
-        CU7([Seleccionar punto de origen])
-        CU8([Seleccionar punto de destino])
-        CU9([Ver planes])
-        CU10([Suscribirse a un plan])
+    A["Pasajero / invitado según permisos"]
+    subgraph GT["Go Tacna · capacidades implementadas salvo indicación"]
+        C0["Consultar y seleccionar rutas"]
+        C1["Planificar origen y destino"]
+        C2["Consultar micros y frescura"]
+        C3["Consultar ubicación, distancia y ETA disponible"]
+        C4["Cuenta y favoritos con sesión"]
+        C5["Mis viajes y contacto autorizado"]
+        C6["Alertas y seguimiento según permisos"]
     end
-
-    Pasajero --- CU1
-    Pasajero --- CU2
-    Pasajero --- CU3
-    Pasajero --- CU4
-    Pasajero --- CU5
-    Pasajero --- CU9
-    Pasajero --- CU10
-
-    CU6 -.->|"«extend»"| CU5
-    CU7 -.->|"«extend»"| CU5
-    CU8 -.->|"«extend»"| CU5
+    A --> C0
+    A --> C1
+    A --> C2
+    A --> C3
+    A --> C4
+    A --> C5
+    A --> C6
+    N["No confundir capacidad nominal con ocupación actual. Los límites dependen de permisos del servidor."]
+    GT --- N

@@ -1,37 +1,26 @@
-%% Secuencia de autenticacion
-%% Archivo editable. La imagen se exporta con el mismo nombre en
-%% diagramas/export/secuencia-autenticacion.png para el informe 1.12.
-%% NUNCA se edita la imagen.
 sequenceDiagram
     autonumber
-    actor Pasajero
-    participant App as App movil
-    participant API as API Laravel
-    participant RT as Servidor de tiempo real
-    participant DB as PostgreSQL
-
-    Pasajero->>App: abrir la app
-    App->>API: POST /auth/login (correo, contrasena)
-    API->>DB: buscar usuario
-    DB-->>API: usuario y hash
-    API->>API: verifica el hash y firma el JWT (HS256)
-    API-->>App: access token + refresh token
-    App->>App: guarda el token en expo-secure-store
-
-    Note over API,RT: el mismo JWT_SECRET valida en los dos servicios
-
-    App->>API: GET /perfil (Authorization: Bearer)
-    API-->>App: datos del usuario
-
-    opt El token caduca
-        App->>API: POST /auth/refresh (refresh token)
-        API-->>App: nuevo access token
+    actor U as Usuario
+    participant App as App móvil
+    participant G as Gateway
+    participant C as Core Laravel
+    participant D as PostgreSQL
+    U->>App: Iniciar sesión o registrar pasajero
+    App->>G: POST /api/v1/auth/login o auth/register
+    G->>C: Reenviar solicitud
+    C->>D: Consultar usuario / registrar con validación
+    C-->>App: success, data.token, data.usuario (vía gateway)
+    App->>App: Persistir token en almacenamiento seguro
+    App->>G: GET /api/v1/auth/me · Bearer token
+    G->>C: Validar sesión y obtener perfil
+    C-->>App: Perfil y rol
+    App->>App: Abrir pasajero o conductor, administración en web
+    Note over App,C: API ofrece auth/refresh con Bearer, no se documenta un refresh token separado.
+    opt Cambio de datos o contraseña
+        App->>G: PATCH auth/me o POST auth/password/change
     end
-
-    opt El conductor entra a su recorrido
-        App->>RT: POST /tracking/position
-        RT->>RT: valida role, micro_id y ruta_id del token
-        RT-->>App: 202 { ok: true }
+    opt Cerrar sesión
+        App->>G: POST /api/v1/auth/logout
+        App->>App: Borrar sesión local
     end
-
-    Note over App,RT: si falta role, micro_id o ruta_id el servidor responde 403
+    Note over App,C: API también ofrece password/forgot y password/reset, entrega de correo depende del entorno.

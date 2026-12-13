@@ -160,6 +160,99 @@ Restricciones: PK `id`; índice `(usuario_id, estado)`; índice `(plan_id, estad
 
 ```mermaid
 erDiagram
+    USUARIO {
+        bigint id PK
+        string dni "Único"
+        string nombre
+        string apellido
+        string correo "Único; login"
+        string telefono
+        string password_hash
+        boolean historial_consultas "Preferencia; false inicial"
+        string rol "pasajero, conductor, admin_general, admin_empresa"
+        boolean activo
+        datetime created_at
+        datetime updated_at
+    }
+    EMPRESA {
+        bigint id PK
+        string ruc "Único"
+        string razon_social
+        string telefono
+        string direccion
+        boolean activo
+        datetime created_at
+        datetime updated_at
+    }
+    ADMINISTRADOR_EMPRESA_PERFIL {
+        bigint id PK
+        bigint usuario_id FK
+        bigint empresa_id FK
+        string cargo "Ej: Gerente, Supervisor"
+        datetime created_at
+        datetime updated_at
+    }
+    CONDUCTOR_PERFIL {
+        bigint id PK
+        bigint usuario_id FK "Único"
+        bigint empresa_id FK
+        string whatsapp_numero "Nullable"
+        boolean whatsapp_autorizado
+        string licencia_conducir
+        string estado_operativo "disponible, en_recorrido, sin_conexion"
+        datetime created_at
+        datetime updated_at
+    }
+    RUTA {
+        bigint id PK
+        bigint empresa_id FK
+        string nombre_ruta
+        geometry trazado_ruta "LineString 4326; JSON en SQLite"
+        boolean activo
+        datetime created_at
+        datetime updated_at
+    }
+    MICRO {
+        bigint id PK
+        bigint empresa_id FK
+        bigint ruta_id FK "Nullable"
+        bigint conductor_actual_id FK "Nullable y único"
+        string placa "Única"
+        int capacidad_pasajeros
+        string estado "disponible, en_recorrido, mantenimiento, inactivo"
+        datetime created_at
+        datetime updated_at
+    }
+    POSICION_GPS {
+        bigint id PK
+        bigint micro_id FK
+        decimal latitud
+        decimal longitud
+        float velocidad "Clave para cálculo de ETA"
+        datetime fecha_hora
+        datetime created_at
+        datetime updated_at
+    }
+    PLAN {
+        bigint id PK
+        boolean es_premium
+        string nombre_plan "Único"
+        decimal costo
+        boolean activo
+        datetime created_at
+        datetime updated_at
+    }
+    SUSCRIPCION {
+        bigint id PK
+        bigint usuario_id FK "Pasajero"
+        bigint plan_id FK
+        date fecha_inicio
+        date fecha_vencimiento
+        string estado "activa, vencida, cancelada"
+        datetime created_at
+        datetime updated_at
+    }
+
     USUARIO ||--o| CONDUCTOR_PERFIL : "tiene"
     USUARIO ||--o{ ADMINISTRADOR_EMPRESA_PERFIL : "administra"
     USUARIO ||--o{ SUSCRIPCION : "contrata"
@@ -171,6 +264,47 @@ erDiagram
     CONDUCTOR_PERFIL ||--o| MICRO : "opera_actualmente"
     MICRO ||--o{ POSICION_GPS : "emite"
     PLAN ||--o{ SUSCRIPCION : "incluye"
+
+    CONDUCTORES_MICRO {
+        bigint id PK
+        bigint conductor_perfil_id FK
+        bigint micro_id FK
+        timestamp fecha_inicio
+        boolean fecha_inicio_estimada
+        timestamp fecha_fin "Nullable; una asignación activa por micro y conductor"
+    }
+    FAVORITOS {
+        bigint id PK
+        bigint usuario_id FK
+        bigint ruta_id FK "Nullable; XOR con micro_id"
+        bigint micro_id FK "Nullable; XOR con ruta_id"
+    }
+    HISTORIAL_RECORRIDOS {
+        bigint id PK
+        bigint usuario_id FK
+        bigint ruta_id FK
+        bigint micro_id FK "Nullable"
+        bigint conductor_micro_id FK "Nullable"
+        decimal origen_latitud
+        decimal origen_longitud
+        decimal destino_latitud
+        decimal destino_longitud
+        timestamp fecha_inicio
+        timestamp fecha_fin "Nullable"
+        string tipo
+        string estado
+        string placa_registrada "Snapshot nullable"
+        string ruta_registrada "Snapshot nullable"
+    }
+    CONDUCTOR_PERFIL ||--o{ CONDUCTORES_MICRO : asignaciones
+    MICRO ||--o{ CONDUCTORES_MICRO : historial_asignacion
+    USUARIO ||--o{ FAVORITOS : guarda
+    RUTA o|--o{ FAVORITOS : objetivo_ruta
+    MICRO o|--o{ FAVORITOS : objetivo_micro
+    USUARIO ||--o{ HISTORIAL_RECORRIDOS : registra
+    RUTA ||--o{ HISTORIAL_RECORRIDOS : referencia
+    MICRO o|--o{ HISTORIAL_RECORRIDOS : unidad
+    CONDUCTORES_MICRO o|--o{ HISTORIAL_RECORRIDOS : asignacion_registrada
 ```
 
 Lectura de las cardinalidades:

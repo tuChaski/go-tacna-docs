@@ -7,17 +7,17 @@ actor "Usuario No Registrado" as visitante
 actor "Conductor" as conductor
 actor "Administrador" as admin
 
-rectangle "Sistema_Capaqnan_-_Modulo_de_Autenticacion_y_Cuentas" {
+rectangle "Go_Tacna_-_Modulo_de_Autenticacion_y_Cuentas" {
 
     ' RF-01: Registro de Pasajero
     usecase "CU-01:_Registrar_Cuenta_de_Pasajero\n(RF-01)" as CU_Registro
-    
+
     ' RF-02: Inicio de Sesión
     usecase "CU-02:_Iniciar_Sesion\n(RF-02)" as CU_Login
-    
+
     ' RF-03: Recuperación de Contraseña
     usecase "CU-03:_Recuperar_Contrasena\n(RF-03)" as CU_Recuperar
-    
+
     ' RF-04: Acceso Básico sin Cuenta
     usecase "CU-04:_Consultar_Rutas_y_Micros_sin_Cuenta\n(RF-04)" as CU_AccesoLibre
 
@@ -43,4 +43,9 @@ CU_Login .> CU_Recuperar : <<extend>>
 ' Acceso Libre sin Cuenta (RF-04)
 visitante -- CU_AccesoLibre
 
+
+legend bottom
+  Revisión 13/12/2026 contra develop. Identificadores CU/RF conservados para trazabilidad.
+  Casos descritos no equivalen a pruebas de aceptación ni a funciones desplegadas.
+endlegend
 @enduml

@@ -7,6 +7,7 @@ erDiagram
         string correo "Único; login"
         string telefono
         string password_hash
+        boolean historial_consultas "Preferencia; false inicial"
         string rol "pasajero, conductor, admin_general, admin_empresa"
         boolean activo
         datetime created_at
@@ -34,6 +35,8 @@ erDiagram
         bigint id PK
         bigint usuario_id FK "Único"
         bigint empresa_id FK
+        string whatsapp_numero "Nullable"
+        boolean whatsapp_autorizado
         string licencia_conducir
         string estado_operativo "disponible, en_recorrido, sin_conexion"
         datetime created_at
@@ -71,6 +74,7 @@ erDiagram
     }
     PLAN {
         bigint id PK
+        boolean es_premium
         string nombre_plan "Único"
         decimal costo
         boolean activo
@@ -99,3 +103,44 @@ erDiagram
     CONDUCTOR_PERFIL ||--o| MICRO : "opera_actualmente"
     MICRO ||--o{ POSICION_GPS : "emite"
     PLAN ||--o{ SUSCRIPCION : "incluye"
+
+    CONDUCTORES_MICRO {
+        bigint id PK
+        bigint conductor_perfil_id FK
+        bigint micro_id FK
+        timestamp fecha_inicio
+        boolean fecha_inicio_estimada
+        timestamp fecha_fin "Nullable; una asignación activa por micro y conductor"
+    }
+    FAVORITOS {
+        bigint id PK
+        bigint usuario_id FK
+        bigint ruta_id FK "Nullable; XOR con micro_id"
+        bigint micro_id FK "Nullable; XOR con ruta_id"
+    }
+    HISTORIAL_RECORRIDOS {
+        bigint id PK
+        bigint usuario_id FK
+        bigint ruta_id FK
+        bigint micro_id FK "Nullable"
+        bigint conductor_micro_id FK "Nullable"
+        decimal origen_latitud
+        decimal origen_longitud
+        decimal destino_latitud
+        decimal destino_longitud
+        timestamp fecha_inicio
+        timestamp fecha_fin "Nullable"
+        string tipo
+        string estado
+        string placa_registrada "Snapshot nullable"
+        string ruta_registrada "Snapshot nullable"
+    }
+    CONDUCTOR_PERFIL ||--o{ CONDUCTORES_MICRO : asignaciones
+    MICRO ||--o{ CONDUCTORES_MICRO : historial_asignacion
+    USUARIO ||--o{ FAVORITOS : guarda
+    RUTA o|--o{ FAVORITOS : objetivo_ruta
+    MICRO o|--o{ FAVORITOS : objetivo_micro
+    USUARIO ||--o{ HISTORIAL_RECORRIDOS : registra
+    RUTA ||--o{ HISTORIAL_RECORRIDOS : referencia
+    MICRO o|--o{ HISTORIAL_RECORRIDOS : unidad
+    CONDUCTORES_MICRO o|--o{ HISTORIAL_RECORRIDOS : asignacion_registrada

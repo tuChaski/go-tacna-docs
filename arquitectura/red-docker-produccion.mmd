@@ -1,3 +1,4 @@
+%% Vista de configuración; no certifica el estado actual del VPS.
 flowchart LR
     host["Host VPS<br/>Nginx :80 / :443"]
 
@@ -12,7 +13,7 @@ flowchart LR
 
     pgVolume[("postgres_data<br/>/var/lib/postgresql/data")]
     vendorVolumes["backend_vendor<br/>gateway_vendor"]
-    nodeVolume["location_node_modules"]
+    nodeVolume["realtime_node_modules"]
     dbPublished["127.0.0.1:5432 → 5432<br/>solo mantenimiento"]
     gatewayPublished["127.0.0.1:8001 → 80<br/>único puerto de aplicación"]
 
@@ -40,3 +41,8 @@ flowchart LR
     class postgres database
     class pgVolume,vendorVolumes,nodeVolume volume
     class dbPublished,gatewayPublished published
+
+    scheduler["historial-scheduler · schedule:work"]
+    scheduler --> postgres
+    backend -->|"puente firmado"| websocket
+    websocket -->|"recuperación y permisos"| backend

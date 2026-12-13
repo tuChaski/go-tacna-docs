@@ -1,31 +1,27 @@
-%% Arquitectura de componentes
-%% Archivo editable. La imagen se exporta con el mismo nombre en
-%% diagramas/export/arquitectura.png y se pega desde ahi en el informe 1.9.
-%% NUNCA se edita la imagen.
 flowchart LR
-    subgraph Cliente
-        M[App movil<br/>Pasajero y Modo Conductor]
-        W[Panel web<br/>Administrador]
-    end
-
-    N[Nginx<br/>unico puerto publicado]
-
-    subgraph Servicios
-        B[API Laravel :8000<br/>/api]
-        R[Servidor de tiempo real Node.js :3001<br/>/socket.io]
-        V[Panel web compilado :4173]
-    end
-
+    M["App Android · Expo / React Native"]
+    W["Web React / Vite · consulta y administración"]
+    H["Nginx del host · TLS 80/443"]
+    N["Nginx Compose · entrada 8001"]
+    G["Gateway Laravel :8000"]
+    B["Core Laravel :8000 · JWT y RBAC"]
+    R["realtime/ · Node.js / Socket.IO :3001"]
     D[("PostgreSQL 16 + PostGIS")]
-
-    M -->|HTTPS /api| N
-    M <-->|WebSocket| N
-    W -->|HTTPS| N
-    N -->|/api| B
-    N -->|/socket.io| R
-    N -->|/| V
-    B --> D
-    R --> D
-
-    note1["El GPS viaja por HTTPS:<br/>Android lo bloquea sobre HTTP"]
-    M --- note1
+    F["Frontend Nginx :80"]
+    S["historial-scheduler · schedule:work"]
+    M -->|HTTPS REST y Socket.IO| H
+    W -->|HTTPS| H
+    H -->|upstream 8001| N
+    N -->|/| F
+    N -->|/api/| G
+    G --> B
+    N -->|/socket.io/| R
+    B -->|persistencia SQL| D
+    B -->|HTTPS opcional| WALK["Proveedor peatonal configurable · formato Valhalla / OSRM"]
+    B -->|puente firmado /tracking/start, position, stop| R
+    R -->|recuperación inicial y validación de acceso HTTP| B
+    R -.->|eventos hacia clientes por Nginx| M
+    S -->|conservación del historial| D
+    note["Sin Redis en Compose. K3s es una alternativa, no este despliegue.
+La disponibilidad pública requiere verificación del servidor."]
+    N --- note

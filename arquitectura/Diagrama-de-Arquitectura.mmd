@@ -1,30 +1,27 @@
-graph RL
-    %% Subgrafos de Clientes Móviles
-    subgraph Dispositivo_Movil["Dispositivo Móvil (Smartphone)"]
-        AppConductor["App Modo Conductor<br/>(Transmisión GPS)"]
-        AppPasajero["App Modo Pasajero<br/>(Mapa / Consulta ETA)"]
-    end
-
-    %% Servidor Backend API
-    subgraph Backend_Server["Servidor Backend (API REST / WebSockets)"]
-        API["<b>Lógica de Negocio y Endpoints REST / WS</b><br/>• Autenticación y Control de Roles (JWT)<br/>• Procesamiento de Coordenadas GPS<br/>• Cálculo de ETA "]
-    end
-
-    %% Persistencia de Datos
-    subgraph Persistencia["Capa de Datos"]
-        BD[("Base de Datos Geoespacial<br/><b>PostgreSQL + PostGIS</b>")]
-    end
-
-    %% Plataforma Web
-    subgraph Plataforma_Web["Plataforma Web Multirrol"]
-        WebFront["<b>Cliente Web (Frontend)</b><br/>• Dashboard Administrador / Gestor<br/>• Presentación y Monitoreo de Rutas"]
-    end
-
-    %% Relaciones y Flujos de Información
-    AppConductor -->|Envío de Coordenadas GPS<br/>HTTP / WebSockets| API
-    API -->|Consumo de Rutas, Micros y ETA<br/>Actualización en Tiempo Real| AppPasajero
-
-    API -->|Consultas y Persistencia Geoespacial| BD
-    BD -->|Lectura de Datos Geográficos y Usuarios| API
-
-    WebFront <-->|Consumo de Servicios / Endpoints según Rol| API
+flowchart LR
+    M["App Android · Expo / React Native"]
+    W["Web React / Vite · consulta y administración"]
+    H["Nginx del host · TLS 80/443"]
+    N["Nginx Compose · entrada 8001"]
+    G["Gateway Laravel :8000"]
+    B["Core Laravel :8000 · JWT y RBAC"]
+    R["realtime/ · Node.js / Socket.IO :3001"]
+    D[("PostgreSQL 16 + PostGIS")]
+    F["Frontend Nginx :80"]
+    S["historial-scheduler · schedule:work"]
+    M -->|HTTPS REST y Socket.IO| H
+    W -->|HTTPS| H
+    H -->|upstream 8001| N
+    N -->|/| F
+    N -->|/api/| G
+    G --> B
+    N -->|/socket.io/| R
+    B -->|persistencia SQL| D
+    B -->|HTTPS opcional| WALK["Proveedor peatonal configurable · formato Valhalla / OSRM"]
+    B -->|puente firmado /tracking/start, position, stop| R
+    R -->|recuperación inicial y validación de acceso HTTP| B
+    R -.->|eventos hacia clientes por Nginx| M
+    S -->|conservación del historial| D
+    note["Sin Redis en Compose. K3s es una alternativa, no este despliegue.
+La disponibilidad pública requiere verificación del servidor."]
+    N --- note

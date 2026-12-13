@@ -58,3 +58,7 @@ El cronograma fuente [1] llama RNF-04 al requisito de usabilidad y navegación e
 
 1. `web_bus (2)(1).pdf`: RNF-04, páginas 42–43 del PDF; T093 y dependencia T051, página 71; T103, página 82; T074, página 84.
 2. `GUIA TF.pdf`: arquitectura de contenido 1.8, modelo navegacional 2.3, diseño de interfaces 2.4 y trazabilidad 2.8.
+
+## Navegaci?n implementada revisada el 13/12/2026
+
+El flujo de tres toques anterior corresponde al prototipo hist?rico. La navegaci?n actual se documenta en [navegacion-movil.mmd](../diagramas/fuente/navegacion-movil.mmd) y el [mapa del sitio](../diagramas/fuente/mapa-del-sitio.mmd). Incluye C?mo llegar, Ver rutas, cuenta, favoritos y Mis viajes. La existencia de pantallas no sustituye la aceptaci?n en dispositivos. V?ase [revisi?n y commits](../diagramas/REVISION-DIAGRAMAS.md).

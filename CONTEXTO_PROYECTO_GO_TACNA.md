@@ -121,63 +121,33 @@ No se crea una guía de componente para infraestructura. Las configuraciones de 
 Este diagrama usa Mermaid para que GitHub lo renderice directamente. La aplicación corre con Docker Compose en el VPS; el Nginx del host publica `80`/`443` y proxya a `127.0.0.1:8001`. K3s está instalado, pero sus manifiestos no están aplicados a esta aplicación.
 
 ```mermaid
-graph LR
-    subgraph Actores["Actores del sistema"]
-        pasajero["Pasajero<br/>Consulta rutas, micros y ETA"]
-        conductor["Conductor<br/>Transmite GPS y gestiona recorridos"]
-        admin["Administrador<br/>Gestiona flota y rutas"]
-    end
-
-    subgraph Clientes["Clientes multiplataforma"]
-        movil["Aplicación móvil<br/>React Native + Expo"]
-        web["Plataforma web<br/>React + Vite"]
-    end
-
-    subgraph VPS["VPS Contabo · 13.140.174.64"]
-        hostNginx["Nginx del host<br/>HTTP :80 · HTTPS :443<br/>TLS y proxy WebSocket"]
-        k3s["K3s activo<br/>manifiestos no aplicados"]
-
-        subgraph Servicios["Servicios de la aplicación · Docker Compose"]
-            ingress["Nginx interno<br/>127.0.0.1:8001:80"]
-            gateway["Gateway Laravel<br/>:8000"]
-            backend["Backend Core API<br/>Laravel 13 · JWT · RBAC"]
-            realtime["Location Service<br/>Node.js · Express · Socket.IO"]
-            frontend["Web pública y panel<br/>:80"]
-            db[("PostgreSQL 16 + PostGIS<br/>Puerto interno :5432")]
-        end
-    end
-
-    pasajero --> movil
-    pasajero --> web
-    conductor --> movil
-    conductor --> web
-    admin --> movil
-    admin --> web
-
-    movil -->|"HTTPS / WSS"| hostNginx
-    web -->|"HTTPS / WSS"| hostNginx
-    hostNginx -->|"www.go-tacna.site<br/>proxy_pass 127.0.0.1:8001"| ingress
-
-    ingress -->|"/"| frontend
-    ingress -->|"/api/"| gateway
-    ingress -->|"/socket.io/"| realtime
-    gateway -->|"HTTP interno"| backend
-
-    backend -->|"SQL / PostGIS"| db
-    realtime -.->|"Persistencia directa por confirmar"| db
-    realtime -.->|"Validación de JWT / contrato interno por definir"| backend
-    k3s -.->|"Alternativa no desplegada"| hostNginx
-
-    classDef actor fill:#08427b,stroke:#073b6f,color:#fff
-    classDef client fill:#1168bd,stroke:#0e5296,color:#fff
-    classDef service fill:#1168bd,stroke:#0e5296,color:#fff
-    classDef database fill:#2b7cff,stroke:#1168bd,color:#fff
-    classDef inactive fill:#f3f4f6,stroke:#9ca3af,color:#6b7280,stroke-dasharray: 5 5
-    class pasajero,conductor,admin actor
-    class movil,web client
-    class hostNginx,ingress,gateway,backend,realtime,frontend service
-    class db database
-    class k3s inactive
+flowchart LR
+    M["App Android · Expo / React Native"]
+    W["Web React / Vite · consulta y administración"]
+    H["Nginx del host · TLS 80/443"]
+    N["Nginx Compose · entrada 8001"]
+    G["Gateway Laravel :8000"]
+    B["Core Laravel :8000 · JWT y RBAC"]
+    R["realtime/ · Node.js / Socket.IO :3001"]
+    D[("PostgreSQL 16 + PostGIS")]
+    F["Frontend Nginx :80"]
+    S["historial-scheduler · schedule:work"]
+    M -->|HTTPS REST y Socket.IO| H
+    W -->|HTTPS| H
+    H -->|upstream 8001| N
+    N -->|/| F
+    N -->|/api/| G
+    G --> B
+    N -->|/socket.io/| R
+    B -->|persistencia SQL| D
+    B -->|HTTPS opcional| WALK["Proveedor peatonal configurable · formato Valhalla / OSRM"]
+    B -->|puente firmado /tracking/start, position, stop| R
+    R -->|recuperación inicial y validación de acceso HTTP| B
+    R -.->|eventos hacia clientes por Nginx| M
+    S -->|conservación del historial| D
+    note["Sin Redis en Compose. K3s es una alternativa, no este despliegue.
+La disponibilidad pública requiere verificación del servidor."]
+    N --- note
 ```
 
 El listener público TLS y los certificados pertenecen al Nginx del host. El Nginx interno de Compose usa `127.0.0.1:8001`; K3s define NodePort `30081`, pero no es la modalidad activa. Para múltiples proyectos, cada dominio debe apuntar a su propio puerto local y a su propio gateway.

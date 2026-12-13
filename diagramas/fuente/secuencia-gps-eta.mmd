@@ -1,39 +1,32 @@
-%% Secuencia de GPS y calculo de ETA
-%% Archivo editable. La imagen se exporta con el mismo nombre en
-%% diagramas/export/secuencia-gps-eta.png para el informe 1.12.
-%% NUNCA se edita la imagen.
 sequenceDiagram
     autonumber
-    actor Conductor
-    actor Pasajero
-    participant App as App movil (Modo Conductor)
-    participant RT as Servidor de tiempo real
-    participant API as API Laravel
+    actor C as Conductor
+    participant A as App conductor
+    participant API as Core vía Gateway
     participant DB as PostgreSQL
-
-    Conductor->>App: iniciar recorrido
-    App->>RT: POST /tracking/position (micro_id, lat, lng, speed)
-    RT->>RT: valida el JWT del conductor
-    RT->>RT: guarda la velocidad en memoria (60 muestras)
-    RT->>DB: guarda la posicion
-    RT-->>App: 202 { ok: true }
-
-    loop cada 3-5 segundos con la pantalla apagada
-        App->>RT: POST /tracking/position
+    participant RT as realtime Node
+    participant P as Cliente pasajero
+    C->>A: Iniciar recorrido
+    A->>API: POST /api/v1/conductor/iniciar · Bearer
+    API->>API: Validar rol, asignación y estado
+    API->>RT: POST /tracking/start · puente firmado
+    P->>RT: route:join (rutaId entero)
+    RT->>API: Comprobar permisos cuando corresponde
+    RT-->>P: route:joined {rutaId, micros}
+    loop Captura durante recorrido, objetivo 3–5 s
+        A->>API: POST /api/v1/conductor/posicion
+        API->>DB: Persistir posición y validar recorrido
+        API->>RT: POST /tracking/position · puente firmado
+        RT->>RT: Actualizar flota en memoria
+        RT-->>P: micro:position · solo seguimiento autorizado
     end
-
-    Note over RT: tras OFFLINE_AFTER_MS sin senal,<br/>el micro pasa a sin_conexion
-
-    Pasajero->>RT: route:join (rutaId)
-    RT-->>Pasajero: micros de esa ruta
-    RT-->>Pasajero: micro:position (micro_id, lat, lng, speed, status, lastSeen)
-
-    Pasajero->>RT: eta:request (micro_id, lat, lng)
-    RT->>RT: distancia haversine y velocidad promedio
-    RT-->>Pasajero: metros, seconds, estimated: true
-
-    Conductor->>App: detener recorrido
-    App->>RT: POST /tracking/stop
-    RT-->>Pasajero: micro:stopped (micro_id)
-
-    Note over RT,Pasajero: el ETA siempre se marca como estimado (RN-08)<br/>no considera trafico ni recorridos
+    P->>RT: eta:request {microId, lat, lng}
+    RT-->>P: callback o eta:response · estimación / error
+    RT-->>P: micro:offline al vencer frescura
+    C->>A: Finalizar recorrido
+    A->>API: POST /api/v1/conductor/finalizar
+    API->>RT: POST /tracking/stop · puente firmado
+    RT-->>P: micro:stopped y actualización del seguimiento
+    P->>RT: route:leave al retirar ruta
+    Note over API,RT: Node recupera micros activos desde Core al arrancar, no escribe directamente en PostgreSQL.
+    Note over A,P: Expo Go valida primer plano, segundo plano requiere cliente compatible y aceptación específica.

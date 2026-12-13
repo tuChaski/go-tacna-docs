@@ -1,56 +1,35 @@
+' Alias histórico del diagrama de contenedores vigente
 @startuml
-Alice -> Bob : hello
-@enduml
-@startuml C4_Container
 !include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
-!define DEVICONS https://raw.githubusercontent.com/tupadr3/plantuml-icon-font-sprites/master/devicons
-!include DEVICONS/laravel.puml
-!include DEVICONS/nodejs.puml
-!include DEVICONS/postgresql.puml
-!include DEVICONS/react.puml
-!include DEVICONS/redis.puml
-
 LAYOUT_LEFT_RIGHT()
-' --- PERSONAS (ACTORES) ---
-Person(pasajero, "Pasajero", "Consulta rutas, ubicación de micros y tiempo estimado (ETA)")
-Person(conductor, "Conductor", "Operador de micro que transmite GPS y gestiona su recorrido")
-Person(admin, "Administrador", "Gestiona la flota, empresas, rutas y monitoreo global")
-
-' --- CONTENEDORES CLIENTE (FRONTEND MULTIPLATAFORMA) ---
-Container(app_movil, "Aplicación Móvil", "React Native / Expo", "Interfaz móvil para Pasajero, Modo Conductor y Monitoreo Admin", $sprite="react")
-Container(app_web, "Plataforma Web", "React + Vite", "Portal web responsive para Pasajero, Modo Conductor y Panel Admin", $sprite="react")
-
-' --- CLUSTER K3S (BACKEND & PERSISTENCIA) ---
-System_Boundary(k3s, "Cluster K3s (Docker)") {
-    Container(gateway, "API Gateway", "Traefik / Nginx", "Punto único de entrada, enrutamiento SSL, CORS y Rate Limiting")
-    Container(realtime, "Realtime GPS", "Node.js + Sockets", "Recepción y Broadcast de coordenadas GPS a baja latencia", $sprite="nodejs")
-    Container(backend, "Backend API", "Laravel 13", "Gestión de datos, Autenticación JWT, RBAC y cálculo de ETA", $sprite="laravel")
-    ContainerDb(db, "Base de Datos", "PostgreSQL + PostGIS", "Almacena usuarios, roles, rutas (LINESTRING) y datos relacionales", $sprite="postgresql")
-    ContainerDb(redis, "Caché Redis", "Redis", "Almacena temporalmente en memoria la última posición GPS activa de cada unidad", $sprite="redis")
+Person(pasajero, "Pasajero / invitado", "Consulta y planificación")
+Person(conductor, "Conductor", "Transmite durante su recorrido")
+Person(admin, "Administrador", "Gestión por rol y empresa")
+Container(movil, "App Android", "React Native / Expo", "Pasajero y conductor")
+Container(web, "Web", "React / Vite", "Consulta y administración")
+System_Boundary(host, "Host · despliegue Compose; K3s no aplicado a esta ruta") {
+Container(edge, "Nginx del host", "TLS", "Entrada pública 80/443")
+Container(proxy, "Nginx Compose", "Nginx", "Publicación 8001; en producción loopback")
+Container(front, "Frontend", "Nginx :80", "SPA compilada")
+Container(gateway, "Gateway", "Laravel :8000", "Proxy API")
+Container(core, "Backend Core", "Laravel :8000", "JWT, roles, negocio y persistencia")
+Container(rt, "Tiempo real", "Node / Socket.IO :3001", "Estado en memoria, eventos y ETA")
+Container(scheduler, "Historial scheduler", "Laravel schedule:work", "Conservación de datos")
+ContainerDb(db, "Base de datos", "PostgreSQL 16 / PostGIS", "Datos relacionales y geometría de rutas")
 }
-
-' --- RELACIONES ACTORES -> CLIENTES (ACCESO MULTIPLATAFORMA) ---
-Rel(pasajero, app_movil, "Consulta rutas y ETA", "Android / iOS")
-Rel(pasajero, app_web, "Consulta visor de rutas", "HTTPS")
-
-Rel(conductor, app_movil, "Transmite GPS / Modo Conductor", "Android")
-Rel(conductor, app_web, "Acceso a panel / Estado", "HTTPS")
-
-Rel(admin, app_movil, "Monitoreo en campo", "Android")
-Rel(admin, app_web, "Gestión de flota y configuración", "HTTPS")
-
-' --- RELACIONES CLIENTES -> BACKEND (API GATEWAY) ---
-Rel(app_movil, gateway, "Peticiones HTTP REST / Sockets WSS", "Puerto 443")
-Rel(app_web, gateway, "Peticiones HTTP REST / Sockets WSS", "Puerto 443")
-
-' --- ENRUTAMIENTO INTERNO EN K3S ---
-Rel(gateway, realtime, "Enruta tráfico GPS / Sockets", "/socket.io")
-Rel(gateway, backend, "Enruta peticiones REST / Auth", "/api/v1/*")
-
-' --- PERSISTENCIA Y CACHÉ ---
-Rel(backend, db, "Consultas relacionales / PostGIS", "TCP 5432")
-Rel(realtime, redis, "Lectura/Escritura rápida de posiciones GPS en vivo", "TCP 6379")
-Rel(backend, redis, "Consulta de posiciones actuales", "TCP 6379")
-Rel(realtime, backend, "Validación interna de tokens", "HTTP")
-
+Rel(pasajero, movil, "Consulta")
+Rel(conductor, movil, "Recorrido")
+Rel(admin, web, "Administra")
+Rel(pasajero, web, "Consulta pública")
+Rel(movil, edge, "REST / Socket.IO", "HTTPS")
+Rel(web, edge, "REST / Socket.IO", "HTTPS")
+Rel(edge, proxy, "Proxy", "8001")
+Rel(proxy, front, "SPA", "/")
+Rel(proxy, gateway, "REST", "/api/")
+Rel(proxy, rt, "Socket.IO", "/socket.io/")
+Rel(gateway, core, "Proxy HTTP")
+Rel(core, db, "SQL")
+Rel(core, rt, "Puente firmado", "/tracking/*")
+Rel(rt, core, "Recuperación y autorización", "HTTP")
+Rel(scheduler, db, "Conservación")
 @enduml

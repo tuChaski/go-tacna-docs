@@ -1,3 +1,4 @@
+%% Vista de configuración; no certifica el estado actual del VPS.
 flowchart TB
     usuario["Usuario<br/>Navegador web"]
     raiz["go-tacna.site"]
@@ -30,7 +31,8 @@ flowchart TB
     ingress -->|"/socket.io/"| websocket
     gateway -->|"HTTP interno :8000"| backend
     backend -->|"SQL"| postgres
-    websocket -.->|"persistencia no integrada"| postgres
+    backend -->|"puente firmado /tracking/*"| websocket
+    websocket -->|"recuperación y permisos HTTP"| backend
     k3s -.->|"alternativa no desplegada para la app"| hostNginx
 
     classDef client fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
@@ -44,3 +46,6 @@ flowchart TB
     class ingress,frontend,gateway,backend,websocket service
     class postgres database
     class k3s inactive
+
+    scheduler["historial-scheduler"] --> postgres
+    movil["App Android"] -->|"HTTPS REST / Socket.IO"| hostNginx

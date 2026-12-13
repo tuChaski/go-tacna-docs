@@ -1,27 +1,20 @@
-%% Diagrama de Casos de Uso - Conductor
-%% Estado: En revisión
-%% Responsable: David Montador
-%% Relacionado: T079
-
 flowchart LR
-    Conductor(["👤 Conductor"])
-
-    subgraph SIS["Sistema de Monitoreo de Buses - Conductor"]
-        direction LR
-        CU1([Iniciar sesión])
-        CU2([Cerrar sesión])
-        CU3([Ver ruta asignada])
-        CU4([Iniciar recorrido])
-        CU5([Enviar posición de GPS])
-        CU6([Ver estado de conexión de GPS])
-        CU7([Finalizar recorrido])
+    A["Conductor autenticado"]
+    subgraph GT["Go Tacna · capacidades implementadas salvo indicación"]
+        C0["Consultar perfil y asignación"]
+        C1["Iniciar recorrido asignado"]
+        C2["Transmitir posiciones por HTTP"]
+        C3["Consultar GPS y conexión"]
+        C4["Finalizar y detener captura"]
+        C5["Gestionar autorización de WhatsApp"]
+        C6["Cerrar sesión"]
     end
-
-    Conductor --- CU1
-    Conductor --- CU2
-    Conductor --- CU3
-    Conductor --- CU4
-    Conductor --- CU7
-
-    CU4 -.->|"«include»"| CU5
-    CU6 -.->|"«extend»"| CU4
+    A --> C0
+    A --> C1
+    A --> C2
+    A --> C3
+    A --> C4
+    A --> C5
+    A --> C6
+    N["Segundo plano y servicio público requieren validación específica del entorno."]
+    GT --- N
